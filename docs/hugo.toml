@@ -3,54 +3,67 @@ title = 'globetrotter'
 locale = 'en-us'
 
 disablePathToLower = true
-enableGitInfo = false
+# Pages show the date their file last changed; the pages workflow checks out the full history for it.
+enableGitInfo = true
 enableRobotsTXT = true
 
+# The recto theme is pulled in as a Hugo module (needs Go at build time), pinned in go.mod and go.sum.
 [module]
 [[module.imports]]
-path = 'github.com/alex-shpak/hugo-book'
-
+path = 'github.com/romnn/hugo-recto'
+# Hugo's own folders, restated because any mount replaces them, plus the runnable example, whose
+# inputs and generated files the pages show verbatim, and the README's screenshots, which the landing
+# page shows from where the README links them.
+[[module.mounts]]
+source = 'content'
+target = 'content'
+[[module.mounts]]
+source = 'layouts'
+target = 'layouts'
 [[module.mounts]]
 source = 'assets'
 target = 'assets'
 [[module.mounts]]
 source = 'examples'
 target = 'assets/examples'
+[[module.mounts]]
+source = 'screenshots'
+target = 'static/screenshots'
+
+# Beside Hugo's defaults, every page also has a Markdown copy, which the home page's llms.txt lists,
+# and the home page writes the search index, search.json.
+[outputs]
+home = ['html', 'rss', 'markdown', 'llms', 'searchindex']
+section = ['html', 'rss', 'markdown']
+page = ['html', 'markdown']
 
 [markup]
-[markup.goldmark.renderer]
-  unsafe = true
 [markup.tableOfContents]
   startLevel = 2
   endLevel = 3
   ordered = false
-[markup.highlight]
-  noClasses = false
-  tabWidth = 2
 
 [params]
   description = 'Generate runtime translations and type-safe bindings for every language in a polyglot application from one set of TOML translation files.'
 
-  BookTheme = 'auto'
-  BookSection = 'docs'
-  BookToC = true
-  BookSearch = true
-  BookComments = false
-  BookServiceWorker = false
-
-  BookRepo = 'https://github.com/LuupSystems/globetrotter'
-  BookEditLink = '{{ .Site.Params.BookRepo }}/edit/main/docs{{ .Path }}'
+[params.recto]
+  # `.File.Path` is relative to the content directory.
+  editURL = 'https://github.com/LuupSystems/globetrotter/edit/main/docs/content/'
+  # globetrotter's green, which the site used before it moved to this theme.
+  [params.recto.accent]
+    light = '#11633d'
+    dark = '#63cf91'
 
 [menu]
-[[menu.after]]
+[[menu.links]]
   name = 'GitHub'
   url = 'https://github.com/LuupSystems/globetrotter'
   weight = 10
-[[menu.after]]
+[[menu.links]]
   name = 'crates.io'
   url = 'https://crates.io/crates/globetrotter-cli'
   weight = 20
-[[menu.after]]
+[[menu.links]]
   name = 'docs.rs'
   url = 'https://docs.rs/globetrotter'
   weight = 30

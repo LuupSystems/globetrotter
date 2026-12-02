@@ -1,0 +1,16 @@
+{{- /* A file of the runnable example in docs/examples (mounted at assets/examples) as a Markdown code
+       fence, for the `example` shortcode's page and its Markdown copy. Reading the real files keeps a
+       page from drifting from what globetrotter reads and writes; `task docs:terminals` regenerates
+       the generated ones.
+       It takes the path below docs/examples, as in {{< example "quickstart/translations.toml" >}}, and
+       titles the block with the path below the example's own directory.
+       It returns the fence as a string, which html/template would otherwise escape as HTML. */ -}}
+{{- $path := .Get 0 }}
+{{- $file := resources.Get (printf "examples/%s" $path) }}
+{{- if not $file }}
+  {{- errorf "example: docs/examples/%s does not exist (`task docs:terminals` writes the generated files): %s" $path .Position }}
+{{- end }}
+{{- $lang := strings.TrimPrefix "." (path.Ext $path) }}
+{{- $lang = index (dict "rs" "rust" "ts" "typescript") $lang | default $lang }}
+{{- $title := replaceRE `^[^/]+/` "" $path }}
+{{- return printf "```%s {title=%q}\n%s\n```" $lang $title (strings.TrimSpace $file.Content) }}

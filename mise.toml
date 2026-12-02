@@ -9,14 +9,17 @@ typos = "latest"
 actionlint = "latest"
 "github:romnn/cooldown" = { version = "latest", minimum_release_age = "0" }
 "github:romnn/bumpversion" = { version = "latest", matching = "bumpversion", minimum_release_age = "0" }
-"aqua:charmbracelet/freeze" = "latest"
+# Renders the README's screenshot from a captured session (`task docs:screenshots`).
+"github:romnn/ghost-shot" = { version = "latest", minimum_release_age = "0" }
 # Compiles the Typst runtime tests and example.
 "aqua:typst/typst" = "latest"
 
-# Documentation site (docs/, Hugo Book theme, and live terminal snippets).
+# Documentation site (docs/, Hugo with the recto theme).
+# - go: the theme is a Hugo module, so `hugo` shells out to `go` at build time.
+# - illumine: highlights the built pages' code blocks, and proxies `hugo server` to preview them.
 go = "latest"
-"asdf:NeoHsu/asdf-hugo" = "extended-0.163.3"
-"github:buildkite/terminal-to-html" = "latest"
+hugo = "latest"
+"github:romnn/illumine" = { version = "latest", minimum_release_age = "0" }
 
 # Cargo plugins
 "aqua:nextest-rs/nextest/cargo-nextest" = "latest"

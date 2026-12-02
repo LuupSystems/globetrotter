@@ -1,318 +1,222 @@
-## globetrotter
+<h1 align="center">globetrotter</h1>
 
-[<img alt="build status" src="https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/build.yaml?branch=main&label=build">](https://github.com/LuupSystems/globetrotter/actions/workflows/build.yaml)
-[<img alt="test status" src="https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/test.yaml?branch=main&label=test">](https://github.com/LuupSystems/globetrotter/actions/workflows/test.yaml)
-[![dependency status](https://deps.rs/repo/github/LuupSystems/globetrotter/status.svg)](https://deps.rs/repo/github/LuupSystems/globetrotter)
-[<img alt="docs.rs" src="https://img.shields.io/docsrs/globetrotter/latest?label=docs.rs">](https://docs.rs/globetrotter)
-[<img alt="crates.io" src="https://img.shields.io/crates/v/globetrotter">](https://crates.io/crates/globetrotter)
-
-Type-safe internationalization through code generation. Define translations once, use them everywhere with full type safety across multiple programming languages.
-
-📖 **[Documentation](https://luupsystems.github.io/globetrotter/)** — installation, quick start, configuration, generated outputs, and linting.
+<p align="center">Type-safe translations for every language of an application.</p>
 
 <p align="center">
-  <img src="docs/static/images/demo.png" alt="globetrotter demo" width="600">
+  <a href="https://luupsystems.github.io/globetrotter/">Documentation</a> ·
+  <a href="#install">Install</a> · <a href="#example">Example</a> ·
+  <a href="#configuration">Configuration</a> · <a href="#linting">Linting</a>
 </p>
 
-### Why globetrotter
+<p align="center">
+  <a href="https://github.com/LuupSystems/globetrotter/actions/workflows/build.yaml"><img alt="build status" src="https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/build.yaml?branch=main&label=build"></a>
+  <a href="https://github.com/LuupSystems/globetrotter/actions/workflows/test.yaml"><img alt="test status" src="https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/test.yaml?branch=main&label=test"></a>
+  <a href="https://deps.rs/repo/github/LuupSystems/globetrotter"><img alt="dependency status" src="https://deps.rs/repo/github/LuupSystems/globetrotter/status.svg"></a>
+  <a href="https://docs.rs/globetrotter"><img alt="docs.rs" src="https://img.shields.io/docsrs/globetrotter/latest?label=docs.rs"></a>
+  <a href="https://crates.io/crates/globetrotter"><img alt="crates.io" src="https://img.shields.io/crates/v/globetrotter"></a>
+</p>
 
-Most i18n solutions force you to choose between type safety and runtime flexibility. Globetrotter provides both by separating concerns: translation data is stored as pure JSON and loaded dynamically at runtime, while type definitions are generated at build time and shared across all language files.
+<p align="center">
+  <br />
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/LuupSystems/globetrotter/main/docs/screenshots/hero-light.png" />
+    <img width="90%" alt="globetrotter lint reporting a translation call that misses its count argument" src="https://raw.githubusercontent.com/LuupSystems/globetrotter/main/docs/screenshots/hero.png" />
+  </picture>
+  <br />
+  <code>globetrotter lint</code> finding a call in an application's TypeScript that misses an argument.
+  <br /><br />
+</p>
 
-This architecture enables:
+Write each translation once, in a TOML catalog. `globetrotter` turns it into runtime JSON for every
+locale and typed bindings, so the compiler checks every key and argument while the text stays data
+the application loads at runtime.
 
-- **Compile-time safety**: Catch missing translations and incorrect arguments before deployment
-- **Runtime flexibility**: Load translations dynamically without rebuilding your application
-- **Polyglot consistency**: The same type definitions work across Rust, TypeScript, and other supported languages
-- **Zero runtime overhead**: Types exist only at compile time; runtime uses plain JSON
+Good for:
 
-### How it works
+- **Applications in several languages,** such as a TypeScript frontend and a Rust backend that share
+  one set of translations.
+- **Text that changes without a rebuild:** a new wording is a new JSON file.
+- **Catching mistakes before release:** a missing language, a template that differs between
+  languages, an unused key, or a call with the wrong arguments.
 
-1. Define translations in TOML with explicit argument types
-2. Generate language-specific type definitions and JSON files
-3. Include types at build time, load JSON dynamically at runtime
-4. Use translations with full IDE autocomplete and type checking
+Not for:
 
-The key insight: translation keys and their argument signatures are known at build time, even though the actual translated strings are loaded dynamically.
+- **Rendering text:** the application renders each template with the engine it already uses, such
+  as Handlebars.
+- **Go and Python bindings,** which have no generator yet.
 
-### Installation
+## Install
+
+Pick one:
 
 ```bash
+# With Homebrew
 brew install --cask LuupSystems/tap/globetrotter
 
-# Or install from source
+# From source, which compiles it and takes a few minutes
 cargo install --locked globetrotter-cli
 ```
 
-### Configuration
+[Every release](https://github.com/LuupSystems/globetrotter/releases) also has archives for Linux,
+macOS and Windows.
 
-Create a `globetrotter.yaml` file in your project root:
+## Example
+
+1. Write a catalog, `translations.toml`, with each key's text in every language and the types of
+   its arguments:
+
+   ```toml
+   [account.greeting]
+   en = "Welcome back, {{name}}!"
+   de = "Willkommen zurück, {{name}}!"
+   fr = "Bon retour, {{name}} !"
+   arguments = { name = "string" }
+
+   [navigation.sign_out]
+   en = "Sign out"
+   de = "Abmelden"
+   fr = "Se déconnecter"
+   ```
+
+2. Say what to generate in `globetrotter.yaml` beside it:
+
+   ```yaml
+   version: 1
+   config:
+     languages: [en, de, fr]
+     engine: handlebars
+     inputs: [./translations.toml]
+     outputs:
+       json: ./generated/translations_{{language}}.json
+       typescript:
+         type: ./generated/translations.ts
+       rust: ./generated/translations.rs
+   ```
+
+3. Run `globetrotter` in that directory:
+
+   ```text
+      config[en]         wrote generated/translations_en.json (240 B, 168 B gzipped)
+      config[de]         wrote generated/translations_de.json (246 B, 178 B gzipped)
+      config[fr]         wrote generated/translations_fr.json (246 B, 177 B gzipped)
+      config[typescript] wrote generated/translations.ts
+      config[rust]       wrote generated/translations.rs
+                         completed in 31.132154ms
+   ```
+
+4. Use the bindings. In TypeScript, every key is a member of the `Translations` type, and a template
+   is a function of its declared arguments:
+
+   ```typescript
+   export type Translations = {
+       readonly "account.greeting": (values: {
+           readonly "name": string;
+       }) => string;
+       readonly "navigation.sign_out": string;
+   };
+   ```
+
+   In Rust, `Translation::AccountGreeting { name: "Ada" }` names the key and carries its arguments
+   for the template engine.
+
+The [getting-started guide](https://luupsystems.github.io/globetrotter/docs/getting-started/) goes
+through it step by step, and
+[Generated outputs](https://luupsystems.github.io/globetrotter/docs/outputs/) shows how an
+application loads and renders each file.
+
+## Configuration
+
+`globetrotter` reads `.globetrotter.yaml` or `globetrotter.yaml` from the current directory, or the
+file or directory `--config` names. Every path is relative to the config file:
 
 ```yaml
 version: 1
+
+# Several builds by name; `config:` instead holds a single one.
 configs:
-  my-translations:
-    # Define which languages you support
-    languages: ["en", "de", "fr"]
-    
-    # Template engine for interpolation (handlebars or none)
+  web:
+    # The languages every key must have, and one JSON file each.
+    languages: [en, de, fr]
+
+    # How placeholders are read and checked: `handlebars`, or none.
     engine: handlebars
-    
-    # Strict mode: fail on missing translations
-    strict: true
-    
-    # Validate templates at build time
     check_templates: true
-    
-    # Input translation files (TOML format)
+
+    # Turn warnings, such as a missing language, into errors.
+    strict: true
+
+    # Catalogs as paths or globs; `prefix` puts a namespace before their keys.
     inputs:
-      - path: ./translations/common.toml
-        prefix: "common"           # Optional: namespace translations
-        prepend_filename: true     # Optional: use filename as prefix
-      
-      - path: ./translations/errors.toml
-        prefix: "errors"
-    
-    # Output files
+      - path: ./translations/**/*.toml
+        prefix: web
+        exclude: ./translations/drafts/*.toml
+
+    # The files to write; `{{language}}` is each code from `languages`.
     outputs:
-      # JSON files for runtime (one per language)
-      json:
-        - ./dist/translations_{{language}}.json
-      
-      # TypeScript type definitions
+      json: ./generated/translations_{{language}}.json
       typescript:
-        type: ./src/generated/translations.ts
-      
-      # Rust type definitions
-      rust:
-        - ./src/generated/translations.rs
-      
-      # Typst data module, rendered by the globetrotter Typst package
-      typst:
-        - ./generated/translations.typ
+        type: ./generated/translations.ts
+      rust: ./generated/translations.rs
+      typst: ./generated/translations.typ
 
-      # Additional language support
-      golang:
-        - ./generated/translations.go
-      python:
-        - ./generated/translations.py
+    # The sources that use the keys, for the unused-key and call checks.
+    usages:
+      roots: [./src]
+      calls: deny
+
+    # Lint codes turned off for every key of this build.
+    allow: ["lint:duplicate"]
 ```
 
-### Defining translations
+[Configuration](https://luupsystems.github.io/globetrotter/docs/configuration/) covers key prefixes
+from file names and paths, and every `usages` key. The
+[JSON schema](globetrotter.schema.json) lists every key, and editors read it through a
+`# yaml-language-server: $schema=https://raw.githubusercontent.com/LuupSystems/globetrotter/main/globetrotter.schema.json`
+first line.
 
-Create TOML files with your translations:
-
-```toml
-# translations/common.toml
-
-[greeting]
-en = "Hello {{name}}"
-de = "Hallo {{name}}"
-fr = "Bonjour {{name}}"
-arguments = { name = "string" }
-
-[item_count]
-en = "You have {{count}} items"
-de = "Du hast {{count}} Elemente"
-fr = "Vous avez {{count}} éléments"
-arguments = { count = "number" }
-
-[welcome]
-en = "Welcome to our application"
-de = "Willkommen in unserer Anwendung"
-fr = "Bienvenue dans notre application"
-```
-
-### Generating types
-
-Run globetrotter to generate type definitions and JSON files:
+## Linting
 
 ```bash
-# Generate from config file in current directory
-globetrotter
-
-# Specify config file explicitly
-globetrotter --config globetrotter.yaml
-
-# Dry run to preview changes
-globetrotter --dry-run
+globetrotter lint
 ```
 
-### Linting
+It checks every key of the catalog:
 
-`globetrotter lint` checks translation files for missing, empty, or
-whitespace-padded translations, templates that fail to compile, inconsistent
-placeholders, undeclared or unused arguments, duplicate strings, and (with
-`--usages <DIR>` or `usages.roots`) keys never referenced in your sources. It also
-checks every translation call with a literal key in those sources, including calls
-in code that never runs: the key must exist, and arguments passed as Typst named
-arguments, a JavaScript object literal, or Python keyword arguments must match the
-declared ones (`usages.calls: allow | warn | deny`, default `warn`).
+- **`missing-language` and `empty`:** a language the config expects is missing or empty;
+- **`template`:** a template does not compile with the configured engine;
+- **`placeholder`:** a value is substituted in one language but not in another;
+- **`undeclared-argument` and `unused-argument`:** placeholders and `arguments` disagree;
+- **`duplicate` and `identical-languages`:** text repeated across keys or languages.
 
-With `--llm-judge`, an LLM additionally reviews each key for cross-language
-drift: it sees all of a key's languages in one prompt and flags any language
-that tells the user something different (wrong action, negated meaning,
-different quantity or timeframe, text from another string). Findings are
-printed as notes with the model's reason and never fail the lint — they are
-suggestions for inspection, tuned for recall. Verdicts are cached
-content-addressed, so re-runs only judge keys that changed.
+With `usages.roots` or `--usages <DIR>`, it also reads the application's sources, in
+[these languages](https://luupsystems.github.io/globetrotter/docs/usages/#supported-languages):
 
-Each finding shows the model's self-reported confidence as a color-coded
-percentage. By default every finding is reported; `--llm-min-confidence 0.6`
-suppresses findings below 60%. Self-reported confidence is only loosely
-calibrated — treat it as a ranking of which findings to look at first, not a
-probability. The threshold applies after the verdict cache, so adjusting it
-re-filters instantly without new requests.
+- **`unused-key`:** a key no code refers to;
+- **`undefined-key`:** a call with a key no catalog defines;
+- **`argument-mismatch`:** a call whose arguments differ from the declaration, read from Typst named
+  arguments, JavaScript object literals and Python keyword arguments.
 
-```bash
-# Judge against a local ollama (the default endpoint)
-globetrotter lint --llm-judge --llm-model gemma4:12b
+`lint` exits with an error on any finding. An `allow` list on a key, or in the config, turns a code
+off, as in `allow = ["lint:duplicate"]`;
+[Linting](https://luupsystems.github.io/globetrotter/docs/linting/) lists every check.
 
-# Try a model or prompt on the first 25 keys before paying for a full run
-globetrotter lint --llm-judge --max-keys 25
+`--llm-judge` adds an experimental
+[review by a language model](https://luupsystems.github.io/globetrotter/docs/llm-review/) that flags
+a language whose text says something different, with a local Ollama or any OpenAI-compatible
+endpoint.
 
-# Any OpenAI-compatible endpoint works
-globetrotter lint --llm-judge \
-  --llm-base-url https://api.example.com/v1 \
-  --llm-model my-model \
-  --llm-api-key-env MY_API_KEY \
-  --llm-concurrency 8
-```
+## Outputs
 
-Model choice matters more than anything else:
+- **JSON:** one file per language, loaded at runtime.
+- **TypeScript:** a type with a member per key.
+- **Rust:** an enum with a variant per key, which serializes as its arguments.
+- **Typst:** a module, rendered in documents by the
+  [Typst package](runtime/typst/globetrotter) in this repository; see
+  [Typst documents](https://luupsystems.github.io/globetrotter/docs/typst/).
 
-- **4B-class models are not suited** for this task: in testing they missed
-  real drift and hallucinated justifications for correct translations.
-- `gemma4:12b` and `qwen3.5:9b` (Q4 quantization, 4K context) with the default
-  medium reasoning effort (`--llm-effort medium`) both worked well in testing;
-  gemma4:12b was the most reliable. These are suggestions, not requirements —
-  larger or hosted models also work.
-- Prompt wording interacts strongly with the model: the same prompt can make
-  one model stricter and another noisier. When switching models, consider
-  tuning a custom template via `--llm-prompt <FILE>`.
+Each generator is a crate of its own; the [library documentation](https://docs.rs/globetrotter)
+describes the interface a new one implements.
 
-Suppress a finding for an intentionally divergent key by adding
-`allow = ["lint:llm-drift"]` to that key.
+## License
 
-### Usage in Rust
-
-```rust
-use serde_json;
-
-// Include generated types at compile time
-mod translations {
-    include!(concat!(env!("OUT_DIR"), "/translations.rs"));
-}
-use translations::Translation;
-
-// Load JSON dynamically at runtime
-let json = std::fs::read_to_string("translations_en.json")?;
-let translations: globetrotter_model::json::Translations = 
-    serde_json::from_str(&json)?;
-
-// Use with full type safety
-let greeting = Translation::CommonGreeting { 
-    name: "Alice" 
-};
-
-// The key is statically known
-let key = greeting.key(); // "common.greeting"
-
-// Render with your template engine
-let message = handlebars.render(key, &greeting)?;
-// Result: "Hello Alice"
-```
-
-For a complete working example, see `examples/example-rust/` in this repository:
-
-```bash
-cd examples/example-rust
-cargo run -- --language en --name "Alice"
-# Output: Hello Alice
-
-cargo run -- --language de --name "Alice"
-# Output: Hallo Alice
-```
-
-The example demonstrates:
-- Using a `build.rs` script to generate types and JSON at compile time
-- Loading JSON dynamically at runtime
-- Rendering translations with Handlebars templates
-- Full type safety with the generated `Translation` enum
-
-
-### Usage in TypeScript
-
-```typescript
-// Import generated types (included at build time)
-import type { Translations } from './generated/translations';
-
-// Load JSON dynamically at runtime
-async function loadTranslations(lang: string): Promise<Translations> {
-  const response = await fetch(`/translations_${lang}.json`);
-  return response.json();
-}
-
-// Use with full type safety and autocomplete
-const translations = await loadTranslations('en');
-
-// TypeScript knows the exact structure
-const greeting = translations['common.greeting'];
-
-// For templates with arguments, types are enforced
-type GreetingArgs = { name: string };
-const message = renderTemplate(greeting, { name: 'Alice' });
-// Result: "Hello Alice"
-
-// TypeScript will error if you use wrong argument types
-// renderTemplate(greeting, { name: 123 }); // ❌ Type error
-```
-
-### Usage in Typst
-
-Configure `outputs.typst: ./generated/translations.typ` to generate a Typst module with the same
-data as the JSON files plus each key's argument types. The module only carries data; the small
-Typst runtime package in [`runtime/typst/globetrotter`](runtime/typst/globetrotter) checks each call against the
-declared arguments and renders a Handlebars subset:
-
-```typst
-#import "@local/globetrotter:0.1.0": translator
-#import "generated/translations.typ" as catalog
-
-#let t = translator(catalog, "en")
-#t("common.greeting", name: "Ada") // "Hello Ada"
-#t("common.greeting", name: 1)     // compile error: argument "name" must be string
-```
-
-`globetrotter lint` scans `.typ` documents for `t("key")` calls like any other source, and with
-`usages.calls: deny` rejects undefined keys and mismatched named arguments even in branches
-that never render. See the
-[Typst output documentation](https://luupsystems.github.io/globetrotter/docs/outputs/#typst) for
-the module format, the supported template subset, and Rust build-script integration, and
-[`examples/example-typst`](examples/example-typst) for a complete document.
-
-### Supported languages
-
-Globetrotter currently generates type-safe bindings for:
-
-- **Rust** - Full enum-based type safety with serde integration
-- **TypeScript** - Type definitions with template argument validation
-- **Typst** - Translation data and argument types as a Typst module, rendered by a Typst runtime package
-
-**Waiting for contributions:**
-- **Go, Python, C++, C#, Dart, Elixir, Java, Kotlin, Lua, PHP, Ruby, Swift, Zig**
-
-Globetrotter's modular architecture makes it straightforward to add support for new languages. Each language generator is an independent crate that implements a simple interface. See the [library documentation](https://docs.rs/globetrotter) to contribute a generator for your language.
-
-Rust and TypeScript bindings share the JSON format at runtime. The Typst module embeds the same
-translations in a `.typ` file for the Typst runtime package.
-
-### Template engines
-
-- **Handlebars** - Full Handlebars syntax with custom helpers
-- **Bring your own template engine**!
-    
-    The architecture supports pluggable template engines. Contributions for additional engines are welcome.
-
-### Contributing
-
-Contributions are welcome, especially for new language generators. See the [library documentation](https://docs.rs/globetrotter) for implementation details.
+MIT

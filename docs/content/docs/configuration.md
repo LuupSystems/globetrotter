@@ -1,117 +1,130 @@
 ---
 title: Configuration
-weight: 4
+weight: 2
+description: Where globetrotter finds its YAML config, how inputs become keys, the output paths, and several builds in one repository.
 ---
 
 # Configuration
 
-Each config can declare `usages.roots`, `usages.dynamic`, `usages.calls`, `usages.functions`, and
-`usages.implied_arguments` for unused-key and translation-call checking. `usages.respect_ignore_files` and `usages.respect_gitignore` independently control
-ignore-file filtering. Roots belong to that config and resolve relative to the YAML file. See
-[usage scanning]({{< relref "linting.md#find-unused-keys" >}}) for policies and CLI precedence.
+`globetrotter` reads a versioned YAML file. It names the catalogs to read, the languages each key
+must have, how templates are checked, and the files to write:
 
-Globetrotter uses a versioned YAML file. By default it looks for `globetrotter.yaml` in the current
-directory; pass `--config` (`-c`) to name a file or a directory to search.
+{{% example "quickstart/globetrotter.yaml" %}}
 
-{{< example "quickstart/globetrotter.yaml" >}}
-
-Paths and glob patterns are resolved relative to the config file, not the shell's working
-directory. That makes a checked-in config safe to invoke from a repository root, a nested build
-script, or CI.
-
-## Top-level structure
+The repository's
+[`globetrotter.schema.json`](https://github.com/LuupSystems/globetrotter/blob/main/globetrotter.schema.json)
+describes every key. Editors that use the YAML language server complete and check the config with
+it, given this first line:
 
 ```yaml
-version: 1
-configs:
-  app:
-    # one independent translation build
+# yaml-language-server: $schema=https://raw.githubusercontent.com/LuupSystems/globetrotter/main/globetrotter.schema.json
 ```
 
-`version` is required. `configs` is a mapping of named builds. A project can use one config for the
-whole application or separate configs for independently deployed packages:
+## Where globetrotter looks
 
-```yaml
+Without `--config`, `globetrotter` looks in the current directory for one of these files:
+
+- **`.globetrotter.yaml`**, which wins when both exist;
+- **`globetrotter.yaml`**.
+
+`--config` (`-c`) names a file, or a directory to look in the same way. It is repeatable, so one
+run can build several configs:
+
+```sh
+globetrotter -c packages/web -c packages/api/globetrotter.yaml
+```
+
+Every path inside a config is relative to that config file, not to the directory `globetrotter`
+runs in. The same config therefore works from the repository root, a nested build script and CI.
+
+## One build or several
+
+A file starts with `version: 1`; without it, `globetrotter` assumes the latest version and warns.
+It then holds one of these:
+
+- **`config`:** one unnamed build, which diagnostics call `config`;
+- **`configs`:** several builds by name, each with its own languages, inputs and outputs.
+
+```yaml {title="globetrotter.yaml"}
 version: 1
 configs:
   web:
-    # ...
+    languages: [en, de]
+    inputs: [./web/translations.toml]
+    outputs:
+      json: ./web/generated/translations_{{language}}.json
   api:
-    # ...
+    languages: [en, de, fr]
+    inputs: [./api/translations.toml]
+    outputs:
+      json: ./api/generated/translations_{{language}}.json
 ```
 
-The name appears in progress and diagnostics, which makes failures attributable when several
-configs run together.
+Diagnostics name the build they come from, such as `web` or `api`. Use several builds for packages
+that are deployed on their own, and one build with several inputs for one application.
 
 ## Languages
 
-`languages` lists the translations each key is expected to provide and the JSON files to generate:
+`languages` lists the [ISO 639-1](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes)
+codes every key must provide, and the JSON files to write:
 
 ```yaml
 languages: [en, de, fr]
 ```
 
-Language codes are carried into the `{{language}}` placeholder in JSON output paths.
+Each code fills the `{{language}}` placeholder of the JSON output paths. Without `languages`, every
+language that any key has is expected of all keys.
 
-## Template engine and validation
+## Templates and strictness
 
 ```yaml
 engine: handlebars
-strict: true
 check_templates: true
+strict: true
 ```
 
-- `engine` selects placeholder parsing. Use `handlebars` for `{{name}}` expressions.
-- `check_templates` compiles templates during generation.
-- `strict` promotes warnings such as missing languages to errors.
+- **`engine`:** how placeholders are read; `handlebars` reads `{{name}}`. Without an engine, the
+  template checks are skipped.
+- **`check_templates`:** compiles every template while generating.
+- **`strict`:** turns warnings, such as a missing or empty translation, into errors that stop
+  generation.
 
-The matching CLI flags override config values for an individual run. For example,
-`globetrotter --dry-run` exercises the full pipeline without writing files.
-
-## Lint exceptions
-
-`allow` suppresses lint codes for every key this config lints:
-
-```yaml
-allow: ["lint:duplicate", "lint:llm-drift"]
-```
-
-Entries use the same `lint:`-prefixed spelling as a translation key's own `allow` list, and the two
-add up: a config-wide entry cannot be re-enabled for a single key. Suppress a code here only when it
-is noise across the whole catalog. A single intentional exception belongs on the key, where the
-reason sits next to the translation (see [translations]({{< relref "translations.md" >}})).
+The [CLI flags]({{< ref "cli.md" >}}) `--engine`, `--check` and `--strict` override these for one
+run.
 
 ## Inputs
 
-An input can be a path:
+An input is a path or glob:
 
 ```yaml
 inputs:
   - ./translations.toml
 ```
 
-or a mapping that controls its generated key namespace:
+or a mapping that also says how its keys are named:
 
 ```yaml
 inputs:
   - path: ./translations/**/*.toml
     prefix: app
     prepend_filename: true
-    prepend_relative_path: true
-    separator: "."
 ```
 
-The path may be a single file or a glob. The optional fields compose the final key:
+The optional fields add parts in front of every key the input's files define:
 
-| Field | Effect |
-|---|---|
-| `prefix` | Adds a fixed namespace before every key from this input. |
-| `prepend_filename` | Adds the input filename, without its extension. |
-| `prepend_relative_path` | Adds directories below the glob's base path. |
-| `separator` | Changes the separator used when joining key components. |
+- **`prepend_relative_path`:** the file's path relative to the config file, without its
+  extension, such as `translations.shop.cart` for `translations/shop/cart.toml`. It replaces
+  `prepend_filename` when both are set.
+- **`prepend_filename`:** the file's name without its extension, such as `cart`.
+- **`prefix`:** a fixed part, which comes after the path or file name.
+- **`separator`:** what joins the parts, `.` by default.
 
-`exclude` removes files a glob would otherwise select. It takes one pattern or a list, and a
-pattern that matches nothing is not an error:
+With the input above, `[checkout.submit]` in `translations/shop/cart.toml` becomes
+`cart.app.checkout.submit`. Use the smallest namespace that keeps keys from colliding: a fixed
+`prefix` per application or package is usually enough.
+
+`exclude` drops files the glob would otherwise read. It takes one pattern or a list, and a pattern
+that matches nothing is not an error:
 
 ```yaml
 inputs:
@@ -121,60 +134,54 @@ inputs:
       - ./translations/legacy.toml
 ```
 
-Use the smallest namespace that prevents collisions. A fixed application or package prefix is
-usually enough; path-derived prefixes are useful for a large catalog split across directories.
-
 ## Outputs
 
-JSON is configured as a path or list of paths. Include `{{language}}` when one config supports more
-than one language:
+Each output takes one path or a list of paths:
 
 ```yaml
 outputs:
-  json:
-    - ./generated/translations_{{language}}.json
-```
+  # One file per language; `{{language}}` is each code from `languages`.
+  json: ./generated/translations_{{language}}.json
 
-TypeScript accepts a `type` path:
-
-```yaml
-outputs:
+  # TypeScript types for every key and its arguments.
   typescript:
     type: ./generated/translations.ts
-```
 
-Rust accepts one path or a list:
+  # A Rust enum with one variant per key.
+  rust: ./generated/translations.rs
 
-```yaml
-outputs:
-  rust:
-    - ./generated/translations.rs
-```
-
-Typst accepts one path or a list:
-
-```yaml
-outputs:
+  # A Typst module for the Typst runtime package.
   typst: ./generated/translations.typ
 ```
 
-See [Typst outputs]({{< relref "outputs.md#typst" >}}) for the module format.
+`globetrotter` creates missing directories. [Generated outputs]({{< ref "outputs.md" >}}) shows
+what each file holds, and [Typst documents]({{< ref "typst.md" >}}) the Typst module.
 
-Output directories are created as needed. The files are generated artifacts; keep their paths
-stable and regenerate them rather than editing them manually.
+The schema also accepts `golang` and `python`, but there is no generator for either yet: a config
+that sets them gets a warning, and nothing is written.
 
-## Multiple config paths
+## Source usages
 
-`--config` is repeatable and accepts files or directories:
+`usages` names the application sources that use a build's keys. With it, `globetrotter lint` finds
+keys no code uses, and calls with an undefined key or the wrong arguments:
 
-```bash
-globetrotter \
-  --config packages/web/globetrotter.yaml \
-  --config packages/api/globetrotter.yaml
+```yaml
+usages:
+  roots: [./src]
+  calls: deny
 ```
 
-Globetrotter finds the common base directory for concise progress paths while preserving each
-config's own directory for input and output resolution.
+[Unused keys and translation calls]({{< ref "usages.md" >}}) covers every `usages` key.
 
-Next: [translation files]({{< relref "translations.md" >}}) and
-[generated outputs]({{< relref "outputs.md" >}}).
+## Lint exceptions
+
+`allow` turns lint codes off for every key of the build:
+
+```yaml
+allow: ["lint:duplicate", "lint:llm-drift"]
+```
+
+It uses the same `lint:` spelling as a key's own `allow` list, and the two add up: a code the config
+allows cannot be turned back on for one key. Allow a code here only when it is noise across the
+whole catalog. A single intentional exception belongs on its key, where the reason sits next to the
+text, as [Translation files]({{< ref "translations.md#lint-exceptions" >}}) shows.

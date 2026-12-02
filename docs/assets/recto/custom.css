@@ -1,0 +1,239 @@
+/* The landing page: the name, what it does and how to install it beside the route one catalog takes
+   to the files it becomes, then a real lint run. */
+.intro__header {
+  display: grid;
+  grid-template-areas: "text route" "install install";
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 1.75rem 3rem;
+  align-items: start;
+  margin: 2rem 0 2.5rem;
+}
+
+.intro__title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2.25rem, 6vw, 3.25rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.intro__text {
+  grid-area: text;
+}
+
+.intro__lead {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+
+.intro__lead strong {
+  color: var(--body-color);
+  font-weight: 600;
+}
+
+/* The theme styles inline code only in prose, so the header's gets the same chip. */
+.intro__lead code,
+.route code {
+  padding: 0.1em 0.3em;
+  border-radius: 0.3rem;
+  background: var(--code-background);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+
+/* The install commands as plain rows: how each one installs, the command, and a copy button. */
+.intro__install {
+  grid-area: install;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  border-top: 1px solid var(--gray-200);
+}
+
+.install {
+  display: contents;
+}
+
+.install > * {
+  display: flex;
+  align-items: center;
+  min-height: 2.6rem;
+  border-bottom: 1px solid var(--gray-200);
+}
+
+.install__via {
+  padding-right: 1.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.install__command {
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+/* The button is a cell of its row, so it keeps the row's straight rule rather than its own
+   rounded corners. */
+.install .icon-button {
+  width: auto;
+  height: auto;
+  padding-left: 0.75rem;
+  border-radius: 0;
+  color: var(--muted);
+}
+
+.install .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* The route: the catalog at the top, and a line down through one stop per file it becomes. */
+.route {
+  grid-area: route;
+  margin: 0.6rem 0 0;
+  font-size: 0.9rem;
+}
+
+.route__from code {
+  display: inline-block;
+  padding: 0.3em 0.6em;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.route__stops {
+  margin: 0 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.route__stop {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.75rem 0 0 1.35rem;
+}
+
+/* The line runs down from the catalog through every stop, and ends at the last one. */
+.route__stop::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 2px solid var(--accent);
+}
+
+.route__stop:last-child::after {
+  bottom: auto;
+  height: 1.3rem;
+}
+
+/* Each stop is a ring on the line, like a station on a transit map. */
+.route__stop::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 1.05rem;
+  left: calc(1px - 0.425rem);
+  box-sizing: border-box;
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--body-background);
+}
+
+.route__stop code {
+  justify-self: start;
+}
+
+.route__stop span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+/* The run opens the prose as the page's picture, and the sentence after it is its caption. */
+.intro .prose > .code:first-child {
+  margin-top: 0;
+}
+
+/* The run's widest line is 84 columns; a slightly smaller type fits all of them in the column. */
+@media (min-width: 40rem) {
+  .intro .prose > .code:first-child pre {
+    font-size: 0.75rem;
+  }
+}
+
+.intro .prose > .code:first-child + p {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* How it works: numbered steps with the number in the accent color, hanging in the margin. */
+.intro .prose ol {
+  padding-left: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.intro .prose ol > li {
+  position: relative;
+  padding-left: 2.25rem;
+  counter-increment: step;
+}
+
+.intro .prose ol > li::before {
+  content: counter(step, decimal-leading-zero);
+  position: absolute;
+  top: 0.15em;
+  left: 0;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+@media (max-width: 48rem) {
+  /* A narrow screen puts the route under the install rows. */
+  .intro__header {
+    grid-template-areas: "text" "install" "route";
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 40rem) {
+  /* A phone puts each label above its command, which then has the row to itself. */
+  .intro__install {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .install__via {
+    grid-column: 1 / -1;
+    min-height: 0 !important;
+    padding-top: 0.6rem;
+    border-bottom: 0 !important;
+    font-size: 0.8rem;
+  }
+
+  .install__command,
+  .install .icon-button {
+    padding-bottom: 0.6rem;
+  }
+
+  /* A long command keeps its words together and scrolls; the fading right edge says it goes on. */
+  .install__command {
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+
+  /* The run keeps its columns and scrolls sideways; the fading right edge says it goes on. */
+  .intro .prose > .code:first-child .code__view {
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+}

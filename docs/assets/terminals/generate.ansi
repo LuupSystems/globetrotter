@@ -1,0 +1,7 @@
+$ globetrotter
+   [32mapp[0m[[34mrust[0m]       wrote generated/translations.rs
+   [32mapp[0m[[34mtypescript[0m] wrote generated/translations.ts
+   [32mapp[0m[[94mde[0m]         wrote generated/translations_de.json (354 B, [1;35m227 B[0m gzipped)
+   [32mapp[0m[[94men[0m]         wrote generated/translations_en.json (340 B, [1;35m206 B[0m gzipped)
+   [32mapp[0m[[94mfr[0m]         wrote generated/translations_fr.json (355 B, [1;35m225 B[0m gzipped)
+                   [90mcompleted in 0ms[0m
