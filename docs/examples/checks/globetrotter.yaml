@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/LuupSystems/globetrotter/main/globetrotter.schema.json
+version: 1
+configs:
+  app:
+    languages: [en, de, fr]
+    engine: handlebars
+    inputs:
+      - ./translations.toml
+    usages:
+      roots: [./src]
+    outputs:
+      json:
+        - ./generated/translations_{{language}}.json

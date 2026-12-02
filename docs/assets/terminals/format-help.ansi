@@ -1,0 +1,36 @@
+$ globetrotter format -h
+Formats translation files in place
+
+[1m[4mUsage:[0m [1mglobetrotter format[0m [OPTIONS]
+
+[1m[4mOptions:[0m
+      [1m--log[0m <LOG_LEVEL>
+          Log level. When using a more sophisticated logging setup using RUST_LOG environment variable, this option is overwritten. [env: LOG_LEVEL=]
+      [1m--order[0m <ORDER>
+          Order in which translation keys are sorted [default: ascending] [possible values: ascending, descending]
+      [1m--check[0m
+          Check whether files are already formatted instead of rewriting them
+      [1m--log-format[0m <LOG_FORMAT>
+          log format (json, pretty, or pretty-compact) [env: LOG_FORMAT=]
+      [1m--color[0m <COLOR_CHOICE>
+          enable or disable color [env: GLOBETROTTER_COLOR=]
+  [1m-c[0m, [1m--config[0m <CONFIG_PATHS>
+          Paths to globetrotter config files or directories to search for one
+  [1m-i[0m, [1m--translation[0m <TRANSLATIONS>
+          Paths to translation files to process
+      [1m--engine[0m <TEMPLATE_ENGINE>
+          Template engine to use for rendering translations
+      [1m--strict[0m[=<STRICT>]
+          Treat warnings as errors [possible values: true, false]
+      [1m--absolute[0m[=<PRINT_ABSOLUTE_PATHS>]
+          Print absolute paths instead of paths relative to the common base directory [possible values: true, false]
+      [1m--dry-run[0m[=<DRY_RUN>]
+          Run without writing any output files [possible values: true, false]
+      [1m--max-keys[0m <N>
+          Process only the first `N` translation keys of each config
+      [1m--cache-dir[0m <DIR>
+          Directory for cached data (e.g. LLM judge verdicts) [env: GLOBETROTTER_CACHE_DIR=]
+  [1m-h[0m, [1m--help[0m
+          Print help (see more with '--help')
+  [1m-V[0m, [1m--version[0m
+          Print version

@@ -1,8 +1,8 @@
 [files]
 ignore-files = true
 extend-exclude = [
-  # Generated docs assets contain syntax CSS and terminal output that contributors do not edit.
-  "docs/assets/**/*",
+  # Captured terminal output, which is output, not prose.
+  "docs/assets/terminals/",
 ]
 
 [default]

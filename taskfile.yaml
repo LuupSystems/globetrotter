@@ -67,32 +67,52 @@ tasks:
       - task: goreleaser
         vars: { GORELEASER_ARGS: "release --clean --timeout 120m" }
 
-  docs:screenshots:
-    desc: "regenerate the README screenshot (needs charmbracelet/freeze)"
-    aliases: [screenshots]
-    cmds:
-      - bash scripts/screenshots.sh
-
+  # The pages show these captures with recto's `terminal` shortcode, and the example's generated
+  # files with the site's `example` shortcode.
+  # Run it after a change to globetrotter's output or to an example, and commit the result.
   docs:terminals:
-    desc: "regenerate documentation examples and terminal snippets"
+    desc: "regenerate the docs examples and capture globetrotter's colored output into docs/assets/terminals"
     cmds:
       - bash scripts/terminals.sh
 
-  docs:build:
-    desc: "regenerate examples and build the static site into docs/public"
+  docs:screenshots:
+    desc: "capture globetrotter's output and render the README screenshot into docs/screenshots"
+    aliases: [screenshots]
     deps: [docs:terminals]
-    dir: docs
     cmds:
-      - hugo --minify --gc {{.CLI_ARGS}}
+      - bash scripts/screenshots.sh
 
-  docs:serve:
-    desc: "serve the documentation website with hot reload"
-    aliases: [docs]
-    deps: [docs:terminals]
+  # Hugo leaves code blocks plain; illumine highlights them in the built pages.
+  # Both steps work on the same directory, so the task takes no Hugo arguments that could move
+  # Hugo's output; a deployment sets the site's address with `task docs:build BASE_URL=…`.
+  docs:build:
+    desc: "build the static documentation site into docs/public"
     dir: docs
-    interactive: true
     cmds:
-      - hugo server --disableFastRender {{.CLI_ARGS}}
+      - hugo --minify --gc --destination public{{with .BASE_URL}} --baseURL {{shellQuote .}}{{end}}
+      - illumine build public
+
+  # Hugo serves on 1313 and illumine highlights its pages on the way through at 1314, so links
+  # point there. Preview at port 1314: Hugo's own port serves the pages without highlighting.
+  # The preview renders to memory, so a `docs:build` or `clean` of docs/public cannot pull its
+  # files out from under it. Both run side by side as dependencies, and Ctrl-C stops both.
+  docs:serve:
+    desc: "serve the documentation website with hot reload at http://localhost:1314/globetrotter/"
+    aliases: [docs]
+    deps: [docs:serve:hugo, docs:serve:highlight]
+
+  docs:serve:hugo:
+    internal: true
+    dir: docs
+    cmds:
+      - >-
+        hugo server --disableFastRender --renderToMemory --port 1313 --baseURL
+        http://localhost:1314/globetrotter/ --appendPort=false --liveReloadPort 1313
+
+  docs:serve:highlight:
+    internal: true
+    cmds:
+      - illumine serve --upstream http://127.0.0.1:1313 --listen 127.0.0.1:1314
 
   typos:
     desc: "check repository for typos"

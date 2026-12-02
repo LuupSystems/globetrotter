@@ -5,10 +5,6 @@ on:
     branches: [main]
     paths:
       - "docs/**"
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "scripts/terminals.sh"
       - "mise.toml"
       - "mise.lock"
       - "taskfile.yaml"
@@ -22,13 +18,15 @@ env:
   # retries are spent within about three; twelve keep retrying for about two minutes.
   MISE_HTTP_RETRIES: "12"
 
+# Allow the GITHUB_TOKEN to deploy to GitHub Pages.
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# Allow only one concurrent deployment; don't cancel an in-progress production deploy.
 concurrency:
-  group: "pages"
+  group: pages
   cancel-in-progress: false
 
 jobs:
@@ -36,26 +34,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # The full history gives each page its "Last updated" date.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Go, Hugo and illumine come from mise.
       - uses: jdx/mise-action@v5
         with:
           install: false
           cache: true
           env: false
-      - name: Install docs toolchain
-        run: >-
-          mise install
-          go "asdf:NeoHsu/asdf-hugo" task
-          "github:buildkite/terminal-to-html"
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
+      - run: mise install task go hugo "github:romnn/illumine"
       - name: Configure Pages
         id: pages
         uses: actions/configure-pages@v6
+      # The same `task docs:build` used locally.
       - name: Build docs
-        run: task docs:build -- --baseURL "${{ steps.pages.outputs.base_url }}/"
+        run: task docs:build BASE_URL="${{ steps.pages.outputs.base_url }}/"
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:

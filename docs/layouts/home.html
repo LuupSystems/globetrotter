@@ -1,0 +1,35 @@
+{{- /* globetrotter's landing page: what it is, how to install it, and the route one catalog takes to
+       the files it becomes, then content/_index.md, which opens with a real lint run. */ -}}
+{{- define "main" }}
+<div class="landing intro">
+  {{- with .Params.intro }}
+  <header class="intro__header">
+    <div class="intro__text">
+      <h1 class="intro__title">{{ $.Title }}</h1>
+      <p class="intro__lead">{{ $.RenderString .lead }}</p>
+    </div>
+    {{- with .route }}
+    {{- /* The catalog and the files one run writes from it, as a route with one stop per file. */}}
+    <figure class="route" aria-label="One catalog and the files globetrotter writes from it">
+      <div class="route__from"><code>{{ .from }}</code></div>
+      <ol class="route__stops">
+        {{- range .to }}
+        <li class="route__stop"><code>{{ .file }}</code><span>{{ .what }}</span></li>
+        {{- end }}
+      </ol>
+    </figure>
+    {{- end }}
+    <div class="intro__install" role="list" aria-label="Install">
+      {{- range .install }}
+      <div class="install" role="listitem">
+        <span class="install__via">{{ .via }}</span>
+        <code class="install__command">{{ .command }}</code>
+        <button type="button" class="icon-button" data-copy="{{ .command }}" aria-label="Copy the {{ .via }} command">{{ partial "recto/icon.html" "copy" }}{{ partial "recto/icon.html" "check" }}</button>
+      </div>
+      {{- end }}
+    </div>
+  </header>
+  {{- end }}
+  <div class="prose">{{ partial "recto/content.html" . }}</div>
+</div>
+{{- end }}

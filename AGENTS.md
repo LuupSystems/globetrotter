@@ -34,7 +34,8 @@ Run the tasks in `taskfile.yaml` rather than the cargo commands behind them; the
 - `task test` and `task check` are the fast inner loop.
 - `task test:typst` compiles the Typst runtime tests and the Typst example and needs `typst` from `mise.toml`.
 - `task format` formats the workspace.
-- `task docs:terminals` regenerates the docs examples and terminal snippets after a change to CLI output.
+- `task docs` previews the documentation site in `docs/` (Hugo with the recto theme), and `task docs:build` builds it as the pages workflow does.
+- `task docs:terminals` regenerates the docs examples and terminal captures after a change to CLI output, and `task docs:screenshots` the README's screenshot from them.
 
 ## Tests
 

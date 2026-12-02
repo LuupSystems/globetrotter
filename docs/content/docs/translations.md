@@ -1,14 +1,15 @@
 ---
 title: Translation files
-weight: 5
+weight: 3
+description: How a TOML catalog defines keys, languages and typed template arguments, how globetrotter formats it, and how a key turns a lint off.
 ---
 
 # Translation files
 
-Translation sources are TOML. Each table path is a translation key; its fields are spoken-language
-codes and, optionally, an argument declaration.
+Translation sources are TOML. Each table path is a translation key; its fields are language codes
+and, optionally, an argument declaration.
 
-{{< example "quickstart/translations.toml" >}}
+{{% example "quickstart/translations.toml" %}}
 
 ## Keys
 
@@ -20,7 +21,7 @@ en = "Welcome back"
 de = "Willkommen zurück"
 ```
 
-defines `account.greeting` before any input prefix is applied. In the quick-start config,
+defines `account.greeting` before any input prefix is applied. In the config of [Getting started]({{< ref "getting-started.md" >}}),
 `prefix: app` makes the generated key `app.account.greeting`.
 
 Keep keys about meaning rather than English wording. `navigation.sign_out` survives a copy edit;
@@ -78,24 +79,31 @@ An array shorthand declares untyped arguments:
 arguments = ["name"]
 ```
 
-Prefer the typed table when a useful type is known. With a configured `engine`, globetrotter checks
-that every declared argument is used by at least one language, that every placeholder is declared,
-and that a value substituted in one language is substituted in every language. An argument that only selects
-a wording, as in `{{#if my_condition}}…{{else}}…{{/if}}`, may be left out of a language that has no
-such distinction; a condition whose branches are identical is reported instead.
+Prefer the typed table when a useful type is known: `globetrotter` finds placeholders to check
+them, but never infers their types, and the bindings expose only what `arguments` declares.
+
+With a configured `engine`, `globetrotter` checks that:
+
+- every declared argument is used by at least one language;
+- every placeholder is declared;
+- a value substituted in one language is substituted in every language.
+
+An argument that only selects a wording, as in `{{#if formal}}…{{else}}…{{/if}}`, may be left out
+of a language that has no such distinction; a condition whose branches are identical is reported
+instead.
 
 ## Formatting
 
 Format catalogs in place:
 
-```bash
+```sh
 globetrotter format
 ```
 
 By default keys are sorted ascending. Use `--order descending` to reverse the order, or verify
 formatting without modifying files:
 
-```bash
+```sh
 globetrotter format --check
 ```
 
@@ -133,7 +141,7 @@ translation string is ordinary text and is left untouched.
 To migrate an existing file header, change each of its comment markers from `#` to `#!`, using
 an empty `#!` line between paragraphs. There is no automatic migration or heuristic lint warning:
 only the author can reliably distinguish a file header from a comment about the first key.
-The syntax is valid TOML, so other parsers accept it. Older globetrotter versions treat it as an
+The syntax is valid TOML, so other parsers accept it. Older `globetrotter` versions treat it as an
 ordinary comment and may move it during formatting.
 
 ### Section banners
@@ -141,10 +149,10 @@ ordinary comment and may move it during formatting.
 An ordinary comment above a group stays with the following key, so sorting can move it into the
 middle of that group. `#!` always belongs to the whole file; it does not anchor a section.
 For groups that need a persistent banner, split them into separate translation files with a `#!`
-header in each. The config's [input globs]({{< relref "configuration.md" >}}) can include all of
+header in each. The config's [input globs]({{< ref "configuration.md#inputs" >}}) can include all of
 those files.
 
-## Local lint exceptions
+## Lint exceptions
 
 Every lint finding has a stable code. Suppress one code for a key, only when the divergence is
 intentional, by listing it with the `lint:` prefix:
@@ -178,8 +186,5 @@ en = "Continue"
 `allow = "lint:all"` silences every lint for the keys it covers and should be rare; a specific code
 records the reason more clearly and allows other checks to keep working.
 
-To suppress a code for a whole build rather than one file, use the config file's `allow` list — see
-[configuration]({{< relref "configuration.md" >}}).
-
-Next: [generated outputs]({{< relref "outputs.md" >}}) and
-[linting]({{< relref "linting.md" >}}).
+To turn a code off for a whole build rather than one file, use the config's
+[`allow` list]({{< ref "configuration.md#lint-exceptions" >}}).

@@ -1,85 +1,78 @@
 ---
 title: globetrotter
-type: docs
-bookToc: false
+description: Generate runtime translations and type-safe bindings for every language in a polyglot application from one set of TOML translation files.
+toc: false
+intro:
+  lead: Write each translation once, in **one TOML catalog**. `globetrotter` turns it into runtime JSON for every locale and typed bindings, so the compiler checks every key and argument.
+  install:
+    - via: Homebrew
+      command: brew install --cask LuupSystems/tap/globetrotter
+    - via: Cargo
+      command: cargo install --locked globetrotter-cli
+  route:
+    from: translations.toml
+    to:
+      - file: translations_en.json
+        what: runtime text, one file per language
+      - file: translations.ts
+        what: a type for every key and its arguments
+      - file: translations.rs
+        what: an enum with a variant per key
+      - file: translations.typ
+        what: a module for Typst documents
 ---
 
-<div class="gt-hero">
-  <div class="gt-hero__text">
-    <h1>globetrotter</h1>
-    <p class="gt-hero__lead">Generate runtime translations and type-safe bindings for a polyglot application from one set of TOML translation files.</p>
-    <div class="gt-hero__cmd">globetrotter</div>
-    <div class="gt-hero__actions">
-      <a class="gt-btn gt-btn--primary" href="{{< relref "/docs/introduction.md" >}}">Read the docs</a>
-      <a class="gt-btn" href="https://github.com/LuupSystems/globetrotter">Source on GitHub</a>
-    </div>
-  </div>
-  <div class="gt-hero__terminal">
-    {{< terminal "generate" >}}
-  </div>
-</div>
+{{< terminal "checks" >}}
 
-<div class="gt-badges">
+`globetrotter lint` finds a call that forgets the `count` its template needs, even where `t` is not
+typed with the bindings.
 
-[![build status](https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/build.yaml?branch=main&label=build)](https://github.com/LuupSystems/globetrotter/actions/workflows/build.yaml)
-[![test status](https://img.shields.io/github/actions/workflow/status/LuupSystems/globetrotter/test.yaml?branch=main&label=test)](https://github.com/LuupSystems/globetrotter/actions/workflows/test.yaml)
-[![crates.io](https://img.shields.io/crates/v/globetrotter-cli)](https://crates.io/crates/globetrotter-cli)
-[![docs.rs](https://img.shields.io/docsrs/globetrotter/latest?label=docs.rs)](https://docs.rs/globetrotter)
+## How it works
 
-</div>
-
-Globetrotter keeps the two parts of internationalization separate. Translation text stays in
-language-specific JSON that an application can load at runtime. Translation keys and template
-arguments become generated source code, so compilers and editors can catch mistakes before the
-application starts.
-
-<div class="gt-cards">
-  <div class="gt-card">
-    <h3>One catalog</h3>
-    <p>Keep every language and each template argument contract together in readable TOML files.</p>
-  </div>
-  <div class="gt-card">
-    <h3>Runtime JSON</h3>
-    <p>Generate one versioned translation file per language and deploy text independently from application code.</p>
-  </div>
-  <div class="gt-card">
-    <h3>Typed bindings</h3>
-    <p>Generate Rust and TypeScript definitions from the same keys and argument declarations.</p>
-  </div>
-  <div class="gt-card">
-    <h3>Translation linting</h3>
-    <p>Find missing text, broken templates, argument mismatches, duplicate strings, and unused keys.</p>
-  </div>
-</div>
-
-## A complete input
-
-This catalog is part of the documentation's runnable example:
-
-{{< example "quickstart/translations.toml" >}}
-
-Its config generates JSON for three languages plus Rust and TypeScript bindings:
-
-{{< example "quickstart/globetrotter.yaml" >}}
-
-The documentation build runs that exact config with the current source tree before Hugo renders the
-site. The [quick start]({{< relref "/docs/quick-start.md" >}}) shows the resulting files.
+1. At build time, `globetrotter` writes the JSON and the bindings from the catalog.
+2. Code typed with the bindings does not build with a misspelled key or a missing argument.
+3. `globetrotter lint` checks the calls the compiler cannot see, and the catalog itself.
+4. At runtime, the application loads one language's JSON and renders it with the application's
+   template engine, so a new wording ships without a new build.
 
 ## Get started
 
-```bash
-brew install --cask LuupSystems/tap/globetrotter
-globetrotter
+Write a catalog, `translations.toml`:
+
+```toml {title="translations.toml"}
+[cart.summary]
+en = "You have {{count}} items in your cart."
+de = "Du hast {{count}} Artikel in deinem Warenkorb."
+fr = "Vous avez {{count}} articles dans votre panier."
+arguments = { count = "number" }
 ```
 
-Globetrotter discovers `globetrotter.yaml` in the current directory. Start with
-[Installation]({{< relref "/docs/installation.md" >}}), then follow the
-[Quick start]({{< relref "/docs/quick-start.md" >}}).
+Describe it and the outputs in `globetrotter.yaml` beside it:
 
-## Documentation
+```yaml {title="globetrotter.yaml"}
+version: 1
+configs:
+  app:
+    languages: [en, de, fr]
+    engine: handlebars
+    inputs:
+      - path: ./translations.toml
+    outputs:
+      json:
+        - ./generated/translations_{{language}}.json
+      typescript:
+        type: ./generated/translations.ts
+```
 
-- [Introduction]({{< relref "/docs/introduction.md" >}}) — the runtime-data and generated-types model.
-- [Configuration]({{< relref "/docs/configuration.md" >}}) — inputs, languages, settings, and outputs.
-- [Translation files]({{< relref "/docs/translations.md" >}}) — keys, languages, arguments, and namespacing.
-- [Generated outputs]({{< relref "/docs/outputs.md" >}}) — JSON, TypeScript, Rust, and Typst.
-- [Linting]({{< relref "/docs/linting.md" >}}) — deterministic checks and the optional LLM review.
+Then generate, and lint:
+
+```sh
+globetrotter && globetrotter lint
+```
+
+Continue with:
+
+- **[Getting started]({{< ref "docs/getting-started.md" >}}):** a catalog for three languages, from
+  installing to a clean lint.
+- **[The README's configuration](https://github.com/LuupSystems/globetrotter#configuration):** a
+  `globetrotter.yaml` with every common key.

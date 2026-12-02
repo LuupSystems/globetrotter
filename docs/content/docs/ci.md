@@ -1,38 +1,38 @@
 ---
 title: Continuous integration
-weight: 9
+weight: 10
+description: Check in CI that catalogs are formatted and pass lint, and that committed generated files are current, with a GitHub Actions job.
 ---
 
 # Continuous integration
 
-A translation pipeline normally has three independent gates:
+Three checks keep translations right on every pull request:
 
-1. source files are formatted;
-2. source files pass lint;
-3. committed generated files match the current catalogs and generator.
+1. **Format:** the catalogs are formatted.
+2. **Lint:** the catalogs, and the code that uses them, pass `globetrotter lint`.
+3. **Generate:** the committed generated files match the catalogs.
 
-Keep those checks separate enough that a failure says what changed.
+Keep them as separate steps, so a failure says which one broke.
 
-## Verify committed output
+## Check committed output
 
-When generated files are committed, regenerate them and fail on a diff:
+When the generated files are committed, run all three and fail on a difference:
 
-```bash
+```sh
 globetrotter format --check
 globetrotter lint
 globetrotter
 git diff --exit-code -- generated/
 ```
 
-Replace `generated/` with the output paths from your config. Running generation before `git diff`
-tests the same config developers use locally; it does not rely on a second list of expected keys.
+Replace `generated/` with the output paths of your config. The check runs the same config as
+developers do, so it needs no second list of the expected keys.
 
 ## GitHub Actions
 
-This job installs the published CLI. A repository that builds Globetrotter itself should use its
-working-tree binary instead.
+This job installs `globetrotter` from crates.io, which compiles it:
 
-```yaml
+```yaml {title=".github/workflows/translations.yaml"}
 name: translations
 on:
   pull_request:
@@ -58,18 +58,16 @@ jobs:
           git diff --exit-code -- generated/
 ```
 
-Pin the CLI version when output stability across tool upgrades matters:
+Pin the version when the generated files must not change with a new release of `globetrotter`, and
+update the pin and the generated files together:
 
-```bash
+```sh
 cargo install --locked globetrotter-cli --version 0.0.18
 ```
 
-Update the pin and committed generated files together.
-
 ## Generate instead of commit
 
-If generated files are build artifacts, run Globetrotter immediately before compiling the
-consumer:
+When the generated files are not committed, generate them right before the build:
 
 ```yaml
 - name: Generate translations
@@ -78,11 +76,9 @@ consumer:
   run: cargo build --locked
 ```
 
-Cache compiler output, not generated translations. The generation step is small and should remain
-visible in the build log.
+Cache the compiler's output, not the generated files, so every log shows what `globetrotter` wrote.
 
-## LLM review in CI
+## The LLM review
 
-Keep `--llm-judge` outside a required correctness gate. It depends on an external model, is
-advisory, and intentionally does not fail lint for semantic findings. A separate review job can
-surface suggestions without making deterministic checks depend on model availability.
+Keep [`--llm-judge`]({{< ref "llm-review.md#in-ci" >}}) out of a required check: it depends on a
+reachable model, and its findings are suggestions that never fail `lint`.
