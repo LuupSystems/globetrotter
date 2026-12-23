@@ -24,7 +24,7 @@ use globetrotter_model::{
 use itertools::Itertools;
 use normalize_path::NormalizePath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -132,16 +132,28 @@ struct Expanded {
     paths: Vec<Result<PathBuf, Error>>,
 }
 
-/// Escapes a directory so that a glob joined to it matches the directory itself.
+/// Spells a directory so that a glob joined to it matches the directory itself.
 ///
-/// Only names with glob syntax are escaped.
-/// `glob` opens every other component by name, and the `?` in a Windows prefix
-/// such as `\\?\C:` must stay as it is.
+/// Only names with glob syntax are escaped, because `glob` opens every other
+/// component by name.
+///
+/// The `\\?\` prefix of canonical Windows paths is dropped.
+/// `glob` finds nothing on a network share that has it, and its matches have to
+/// compare equal to those of a pattern with an ordinary absolute path.
 fn escape_glob(dir: &Path) -> PathBuf {
     dir.components()
         .map(|component| {
             let text = component.as_os_str().to_string_lossy();
             match component {
+                Component::Prefix(prefix) => match prefix.kind() {
+                    Prefix::VerbatimDisk(letter) => format!("{}:", char::from(letter)),
+                    Prefix::VerbatimUNC(server, share) => format!(
+                        r"\\{}\{}",
+                        server.to_string_lossy(),
+                        share.to_string_lossy()
+                    ),
+                    _ => text.into_owned(),
+                },
                 Component::Normal(_) if text.contains(['*', '?', '[']) => {
                     glob::Pattern::escape(&text)
                 }
@@ -1515,8 +1527,11 @@ mod tests {
             None,
             &mut diagnostics,
         )
-        .map_ok(|(_input, path)| path)
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|resolved| -> eyre::Result<PathBuf> {
+            let (_input, path) = resolved?;
+            Ok(path.canonicalize()?)
+        })
+        .collect::<eyre::Result<Vec<_>>>()?;
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(resolved, vec![base.join("keep.toml")]);
