@@ -2,8 +2,9 @@
 
 use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
-use globetrotter::progress::print_line;
+use globetrotter::{config::Settings, progress::print_line};
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use toml_edit::{ArrayOfTables, Decor, Item, KeyMut, Table};
 use toml_parser::{Source, lexer::TokenKind};
@@ -17,7 +18,7 @@ impl crate::Globetrotter {
     /// the top of the file in source order, followed by one blank line.
     /// Values are preserved and spacing between keys and sections is normalized.
     ///
-    /// With `--dry-run`, the files that would change are only named.
+    /// Files selected only by dry-run sources are named instead of changed.
     ///
     /// # Errors
     ///
@@ -26,29 +27,42 @@ impl crate::Globetrotter {
     /// mode — if any file is not already formatted.
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
-        let dry_run = self.options.dry_run.unwrap_or(false);
+        let overrides = self.options.settings_layer();
 
-        // Resolve configured translation files before adding explicit paths.
-        let mut diagnostics = Vec::new();
-        let files =
-            globetrotter::executor::resolve_input_files(&self.configs, strict, &mut diagnostics);
-        // Emit the diagnostics collected before the first resolution error.
-        for diagnostic in &diagnostics {
-            self.diagnostic_printer.emit(diagnostic).await?;
+        // Pair every selected file with the dry-run setting of its source.
+        let mut selected = Vec::new();
+        for config_file in &self.configs {
+            let mut diagnostics = Vec::new();
+            let files = globetrotter::executor::resolve_input_files(
+                std::slice::from_ref(config_file),
+                strict,
+                &mut diagnostics,
+            );
+            // Emit the diagnostics collected before the first resolution error.
+            for diagnostic in &diagnostics {
+                self.diagnostic_printer.emit(diagnostic).await?;
+            }
+            let settings = Settings::resolve(&config_file.config.settings, &overrides);
+            selected.extend(files?.into_iter().map(|path| (path, settings.dry_run)));
         }
-        let files = files?;
+        let dry_run = overrides.dry_run.unwrap_or(false);
+        selected.extend(
+            self.options
+                .translations
+                .iter()
+                .map(|path| (path.clone(), dry_run)),
+        );
 
         // Canonicalize all sources so aliases and overlapping globs cannot
         // format the same file twice.
-        let mut paths = Vec::with_capacity(files.len() + self.options.translations.len());
-        for path in files.iter().chain(&self.options.translations) {
-            let path = tokio::fs::canonicalize(path)
+        // A file stays unchanged only if every source that selects it is a dry run.
+        let mut paths = BTreeMap::new();
+        for (path, dry_run) in selected {
+            let path = tokio::fs::canonicalize(&path)
                 .await
                 .wrap_err_with(|| eyre::eyre!("failed to open: {path:?}"))?;
-            paths.push(path);
+            *paths.entry(path).or_insert(true) &= dry_run;
         }
-        paths.sort();
-        paths.dedup();
 
         if paths.is_empty() {
             eyre::bail!(
@@ -58,7 +72,7 @@ impl crate::Globetrotter {
 
         // Format or verify every unique translation file.
         let mut unformatted: Vec<PathBuf> = Vec::new();
-        for path in &paths {
+        for (path, dry_run) in &paths {
             let original = tokio::fs::read_to_string(path)
                 .await
                 .wrap_err_with(|| eyre::eyre!("failed to read: {path:?}"))?;
@@ -72,7 +86,7 @@ impl crate::Globetrotter {
             unformatted.push(path.clone());
             if options.check {
                 tracing::warn!(path = %path.display(), "not formatted");
-            } else if dry_run {
+            } else if *dry_run {
                 print_line(format_args!("would format {}", path.display()))?;
             } else {
                 tokio::fs::write(path, &formatted)

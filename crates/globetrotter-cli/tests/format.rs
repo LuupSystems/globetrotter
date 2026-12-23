@@ -44,6 +44,58 @@ fn dry_run_leaves_unformatted_files_unchanged() -> eyre::Result<()> {
     Ok(())
 }
 
+/// Each config entry's `dry_run` covers the files that only it selects, and the
+/// flag overrides it.
+#[test_util::test]
+fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let root = directory.path();
+    std::fs::write(
+        root.join("globetrotter.yaml"),
+        indoc::indoc! {"
+            version: 1
+            configs:
+              preview:
+                languages: [en]
+                dry_run: true
+                inputs: [preview.toml, shared.toml]
+              app:
+                languages: [en]
+                inputs: [app.toml, shared.toml]
+        "},
+    )?;
+    for catalog in ["preview.toml", "shared.toml", "app.toml"] {
+        std::fs::write(root.join(catalog), UNSORTED)?;
+    }
+    let format = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+            .current_dir(root)
+            .args(["format", "--color", "never"])
+            .args(arguments)
+            .output()
+    };
+    let is_unchanged = |catalog: &str| -> eyre::Result<bool> {
+        Ok(std::fs::read_to_string(root.join(catalog))? == UNSORTED)
+    };
+
+    let result = format(&[])?;
+    assert!(result.status.success());
+    let stdout = String::from_utf8(result.stdout)?;
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line.starts_with("would format ") && line.ends_with("preview.toml")),
+        "{stdout}"
+    );
+    assert!(is_unchanged("preview.toml")?);
+    assert!(!is_unchanged("shared.toml")?);
+    assert!(!is_unchanged("app.toml")?);
+
+    assert!(format(&["--dry-run=false"])?.status.success());
+    assert!(!is_unchanged("preview.toml")?);
+    Ok(())
+}
+
 /// An invalid input pattern fails the run before any file is rewritten.
 #[test_util::test]
 fn invalid_input_pattern_fails_before_formatting() -> eyre::Result<()> {

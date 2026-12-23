@@ -1227,7 +1227,7 @@ fn output_files(configs: &config::Configs<FileId>) -> BTreeSet<PathBuf> {
 /// Returns an error if an input or exclude pattern is not a valid glob, or if
 /// a directory it searches cannot be read.
 pub fn resolve_input_files(
-    configs: &config::Configs<FileId>,
+    configs: &[config::ConfigFile<FileId>],
     strict: bool,
     diagnostics: &mut Vec<Diagnostic<FileId>>,
 ) -> Result<Vec<PathBuf>, Error> {
