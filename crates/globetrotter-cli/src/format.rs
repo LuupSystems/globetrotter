@@ -2,6 +2,7 @@
 
 use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
+use globetrotter::progress::print_line;
 use std::cmp::Ordering;
 use std::path::PathBuf;
 use toml_edit::{ArrayOfTables, Decor, Item, KeyMut, Table};
@@ -72,7 +73,7 @@ impl crate::Globetrotter {
             if options.check {
                 tracing::warn!(path = %path.display(), "not formatted");
             } else if dry_run {
-                println!("would format {}", path.display());
+                print_line(format_args!("would format {}", path.display()))?;
             } else {
                 tokio::fs::write(path, &formatted)
                     .await

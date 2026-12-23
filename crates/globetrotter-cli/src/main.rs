@@ -17,6 +17,7 @@ use globetrotter::{
     config,
     diagnostics::Printer as DiagnosticsPrinter,
     model::diagnostics::{FileId, ToDiagnostics},
+    progress::print_line,
 };
 use std::path::PathBuf;
 
@@ -173,9 +174,9 @@ impl Globetrotter {
             ..globetrotter::Executor::new(&self.configs, self.diagnostic_printer)
         };
 
-        println!();
+        print_line("")?;
         let executor = executor.execute(self.configs).await?;
-        println!("{}", executor.logger.completed(&start.elapsed()));
+        print_line(executor.logger.completed(&start.elapsed()))?;
 
         Ok(())
     }

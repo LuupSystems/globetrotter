@@ -9,7 +9,7 @@
 ))]
 use crate::config::v1::{self as config};
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
-use crate::{config::settings::Settings, error::IoError, executor, model};
+use crate::{config::settings::Settings, error::IoError, executor, model, progress::print_line};
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
 use std::path::PathBuf;
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
@@ -119,10 +119,10 @@ impl crate::executor::Executor {
             let outcome = self
                 .write_output(&output_path, code.as_bytes(), settings)
                 .await?;
-            println!(
+            print_line(format_args!(
                 "{} {outcome}",
                 self.logger.target_log_prefix(&config.name, target)
-            );
+            ))?;
         }
         Ok(())
     }
