@@ -114,14 +114,16 @@ The optional fields add parts in front of every key the input's files define:
 
 - **`prepend_relative_path`:** the file's path relative to the config file, without its
   extension, such as `translations.shop.cart` for `translations/shop/cart.toml`. It replaces
-  `prepend_filename` when both are set.
+  `prepend_filename` when both are `true`.
 - **`prepend_filename`:** the file's name without its extension, such as `cart`.
 - **`prefix`:** a fixed part, which comes after the path or file name.
 - **`separator`:** what joins the parts, `.` by default.
 
 With the input above, `[checkout.submit]` in `translations/shop/cart.toml` becomes
 `cart.app.checkout.submit`. Use the smallest namespace that keeps keys from colliding: a fixed
-`prefix` per application or package is usually enough.
+`prefix` per application or package is usually enough. The parts add up: `prefix: cart` with
+`prepend_filename` on `cart.toml` gives `cart.cart.checkout.submit`. Set only one of the two when
+both would give the same name.
 
 `exclude` drops files the glob would otherwise read. It takes one pattern or a list, and a pattern
 that matches nothing is not an error:

@@ -741,6 +741,8 @@ pub struct Input {
     /// Paths or glob patterns to exclude from the matched inputs.
     pub exclude: Vec<Spanned<PathOrGlobPattern>>,
     /// An optional prefix prepended to every key from this input.
+    ///
+    /// It comes after the parts taken from the file's name or path.
     pub prefix: Option<Spanned<String>>,
     /// Whether to prefix keys with the input file's stem.
     pub prepend_filename: Option<Spanned<bool>>,
