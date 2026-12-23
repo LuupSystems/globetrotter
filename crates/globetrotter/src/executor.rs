@@ -24,7 +24,7 @@ use globetrotter_model::{
 use itertools::Itertools;
 use normalize_path::NormalizePath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -151,6 +151,31 @@ fn escape_glob(dir: &Path) -> PathBuf {
         .collect()
 }
 
+/// Spells the root of an absolute Windows path in the one form used for globbing.
+///
+/// Windows roots have two spellings, and an exclusion only removes a match that
+/// has the same one.
+/// Drives get the `\\?\C:\` form of canonical paths.
+/// Network shares get the `\\server\share\` form, because `glob` finds nothing
+/// below `\\?\UNC\`.
+/// The separator after the share matters, because `glob` panics without it.
+fn with_glob_root(path: PathBuf) -> PathBuf {
+    let mut components = path.components();
+    let Some(Component::Prefix(prefix)) = components.next() else {
+        return path;
+    };
+    let root = match prefix.kind() {
+        Prefix::Disk(letter) if path.has_root() => format!(r"\\?\{}:\", char::from(letter)),
+        Prefix::VerbatimUNC(server, share) => {
+            format!(r"\\{}\{}\", server.display(), share.display())
+        }
+        _ => return path,
+    };
+    let mut respelled = PathBuf::from(root);
+    respelled.extend(components);
+    respelled
+}
+
 /// Expands a path or glob pattern; the matches are what the file system
 /// yields and are not canonicalized.
 fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expanded {
@@ -160,7 +185,7 @@ fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expand
         .into_owned();
     // Only the configured part is a glob, not the directory of the config file.
     let base_dir = base_dir.map(escape_glob);
-    let glob_pattern = resolve_path(base_dir.as_deref(), path_or_glob_pattern);
+    let glob_pattern = with_glob_root(resolve_path(base_dir.as_deref(), path_or_glob_pattern));
     let options = glob::MatchOptions {
         case_sensitive: false,
         require_literal_separator: false,
@@ -1447,7 +1472,7 @@ mod tests {
     /// even when an exclusion matches nothing.
     #[test_util::test]
     fn unique_input_paths_respects_exclude_patterns() -> eyre::Result<()> {
-        let dir = temp_dir("exclude-patterns")?;
+        let dir = temp_dir("exclude-patterns")?.canonicalize()?;
         let keep = dir.join("keep.toml");
         let skip = dir.join("skip.toml");
         std::fs::write(
@@ -1539,6 +1564,43 @@ mod tests {
         );
 
         std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    /// Canonical config directories have a `\\?\` prefix on Windows.
+    #[cfg(windows)]
+    #[test_util::test]
+    fn canonical_config_directories_resolve_inputs_on_windows() -> eyre::Result<()> {
+        let root = temp_dir("canonical-config-directory")?;
+        std::fs::write(root.join("keep.toml"), "")?;
+        std::fs::write(root.join("skip.toml"), "")?;
+
+        let on_drive = root.canonicalize()?.to_string_lossy().replace(r"\\?\", "");
+        let on_share = format!(r"\\localhost\{}", on_drive.replacen(':', "$", 1));
+        for directory in [on_drive, on_share].map(PathBuf::from) {
+            let canonical = directory.canonicalize()?;
+            // Exclusions can use either spelling, and name a drive or share alone.
+            for excluded in [&directory, &canonical] {
+                let prefix: PathBuf = excluded.components().take(1).collect();
+                let exclude = [excluded.join("skip.toml"), prefix]
+                    .map(|path| path.to_string_lossy().into_owned());
+                let input = config::Input::new("*.toml").with_exclude(exclude);
+                let resolved = Executor::unique_input_paths(
+                    &[input],
+                    Some(&canonical),
+                    true,
+                    None,
+                    &mut vec![],
+                )
+                .map(|resolved| -> eyre::Result<PathBuf> {
+                    let (_input, path) = resolved?;
+                    Ok(path.canonicalize()?)
+                })
+                .collect::<eyre::Result<Vec<_>>>()?;
+                assert_eq!(resolved, vec![canonical.join("keep.toml")]);
+            }
+        }
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 
