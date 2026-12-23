@@ -7,6 +7,7 @@ use crate::{
     },
     error::IoError,
     executor, model,
+    progress::print_line,
 };
 use colored::Colorize;
 use std::path::{Path, PathBuf};
@@ -118,7 +119,7 @@ impl executor::Executor {
                 )
                 .normal()
             };
-            println!("{prefix} {outcome} {sizes}");
+            print_line(format_args!("{prefix} {outcome} {sizes}"))?;
         }
         Ok(())
     }

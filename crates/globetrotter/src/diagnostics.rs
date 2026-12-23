@@ -100,19 +100,27 @@ impl Printer {
 
     /// Emit a single diagnostic to the configured writer.
     ///
+    /// The diagnostic is dropped if the reader of the output stream is gone, as
+    /// in [`print_line`](crate::progress::print_line).
+    ///
     /// # Errors
     ///
-    /// Returns an error if writing the formatted diagnostic to the underlying
-    /// output stream fails.
+    /// Returns an error if the diagnostic cannot be formatted, or if writing it
+    /// fails for any reason but a closed pipe.
     pub async fn emit(&self, diagnostic: &Diagnostic<usize>) -> Result<(), files::Error> {
         let mut writer = self.writer.lock().await;
 
-        term::emit_to_write_style(
+        match term::emit_to_write_style(
             &mut *writer,
             &self.diagnostic_config,
             &self.files.read().await.files,
             diagnostic,
-        )
+        ) {
+            Err(files::Error::Io(error)) if error.kind() == std::io::ErrorKind::BrokenPipe => {
+                Ok(())
+            }
+            result => result,
+        }
     }
 }
 

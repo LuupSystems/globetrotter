@@ -5,6 +5,7 @@ use color_eyre::eyre;
 use globetrotter::config::v1::{Config, ConfigFile, Input};
 use globetrotter::error::FailedWithErrors;
 use globetrotter::executor::LintParams;
+use globetrotter::progress::print_line;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -102,7 +103,7 @@ impl crate::Globetrotter {
         };
 
         // Run every lint phase before translating findings into an exit code.
-        println!();
+        print_line("")?;
         let result = executor.lint(configs, &params).await;
         let elapsed = format_duration(start.elapsed());
         match result {

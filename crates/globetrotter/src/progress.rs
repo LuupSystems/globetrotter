@@ -2,10 +2,12 @@
 
 use crate::{
     config::v1::{ConfigFile, Configs},
+    error::IoError,
     model::Language,
     target::Target,
 };
 use colored::Colorize;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 fn strip_color(value: &str) -> String {
@@ -43,6 +45,21 @@ pub fn relative_to(base_dir: Option<&Path>, path: &Path) -> PathBuf {
     base_dir
         .and_then(|base_dir| pathdiff::diff_paths(path, base_dir))
         .unwrap_or_else(|| path.to_path_buf())
+}
+
+/// Prints one line to stdout, or nothing if the reader of stdout is gone.
+///
+/// `globetrotter | head` closes the pipe while files are still being written,
+/// so a lost progress line must not end the run.
+///
+/// # Errors
+///
+/// Returns an error if writing fails for any reason but a closed pipe.
+pub fn print_line(line: impl std::fmt::Display) -> Result<(), IoError> {
+    match writeln!(std::io::stdout(), "{line}") {
+        Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        result => result.map_err(|source| IoError::new("<stdout>", source)),
+    }
 }
 
 /// Formats aligned progress log lines for configs and targets.
