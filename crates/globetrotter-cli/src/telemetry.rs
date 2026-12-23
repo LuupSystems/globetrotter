@@ -69,33 +69,17 @@ pub fn setup_logging(
     log_format: Option<LogFormat>,
     color_choice: ColorChoice,
 ) -> eyre::Result<(LogFormat, bool)> {
-    // Build the fallback filter, then let a valid `RUST_LOG` override it.
+    // `RUST_LOG` replaces the default directive unless it is unset or empty.
     let default_log_level = log_level.unwrap_or(tracing::metadata::Level::INFO);
-    let default_log_directive = format!(
-        "none,globetrotter={}",
-        default_log_level.to_string().to_ascii_lowercase()
-    );
-    let default_env_filter = tracing_subscriber::filter::EnvFilter::builder()
-        .with_regex(true)
-        .with_default_directive(default_log_level.into())
-        .parse(default_log_directive)?;
-
-    // An empty value counts as unset, since it would otherwise disable all logs.
-    let env_filter_directive = std::env::var("RUST_LOG")
-        .ok()
-        .filter(|directive| !directive.is_empty());
-    let env_filter = match env_filter_directive {
-        Some(directive) => {
-            match tracing_subscriber::filter::EnvFilter::builder().parse(directive) {
-                Ok(env_filter) => env_filter,
-                Err(err) => {
-                    eprintln!("invalid log filter: {err}");
-                    eprintln!("falling back to default logging");
-                    default_env_filter
-                }
-            }
+    let filter = tracing_subscriber::filter::EnvFilter::builder()
+        .with_default_directive(format!("globetrotter={default_log_level}").parse()?);
+    let env_filter = match filter.from_env() {
+        Ok(env_filter) => env_filter,
+        Err(err) => {
+            eprintln!("invalid log filter: {err}");
+            eprintln!("falling back to default logging");
+            filter.parse("")?
         }
-        None => default_env_filter,
     };
 
     // Resolve the output format and whether it may emit ANSI escapes.
