@@ -78,7 +78,7 @@ colored = "3"
 codespan-reporting.workspace = true
 
 # argument parsing
-clap.workspace = true
+clap = { workspace = true, features = ["wrap_help"] }
 
 # logging
 tracing.workspace = true

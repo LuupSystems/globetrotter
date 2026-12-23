@@ -5,7 +5,8 @@ Lints translation files and reports any issues
 
 [1m[4mOptions:[0m
       [1m--log[0m <LOG_LEVEL>
-          Log level. When using a more sophisticated logging setup using RUST_LOG environment variable, this option is overwritten. [env: LOG_LEVEL=]
+          Log level. When using a more sophisticated logging setup using RUST_LOG
+          environment variable, this option is overwritten. [env: LOG_LEVEL=]
       [1m--usages[0m <DIR>
           Report potentially unused translation keys using this source directory
       [1m--dynamic-usages[0m <POLICY>
@@ -29,13 +30,15 @@ Lints translation files and reports any issues
       [1m--no-duplicates[0m
           Disable duplicate-translation detection entirely
       [1m--llm-judge[0m
-          (experimental) Asks an LLM whether each key's languages tell the user the same thing
+          (experimental) Asks an LLM whether each key's languages tell the user the same
+          thing
       [1m--strict[0m[=<STRICT>]
           Treat warnings as errors [possible values: true, false]
       [1m--llm-base-url[0m <URL>
           Base URL of the OpenAI-compatible endpoint [default: http://localhost:11434/v1]
       [1m--absolute[0m[=<PRINT_ABSOLUTE_PATHS>]
-          Print absolute paths instead of paths relative to the common base directory [possible values: true, false]
+          Print absolute paths instead of paths relative to the common base directory
+          [possible values: true, false]
       [1m--llm-model[0m <MODEL>
           Model name as known to the endpoint [default: gemma4:12b]
       [1m--dry-run[0m[=<DRY_RUN>]
@@ -47,17 +50,21 @@ Lints translation files and reports any issues
       [1m--max-keys[0m <N>
           Process only the first `N` translation keys of each config
       [1m--cache-dir[0m <DIR>
-          Directory for cached data (e.g. LLM judge verdicts) [env: GLOBETROTTER_CACHE_DIR=]
+          Directory for cached data (e.g. LLM judge verdicts) [env:
+          GLOBETROTTER_CACHE_DIR=]
       [1m--llm-temperature[0m <T>
-          Sampling temperature. The default `0` keeps verdicts reproducible (and cacheable) across runs [default: 0]
+          Sampling temperature. The default `0` keeps verdicts reproducible (and
+          cacheable) across runs [default: 0]
       [1m--llm-effort[0m <EFFORT>
-          Reasoning effort, for models that support it [default: medium] [possible values: none, low, medium, high]
+          Reasoning effort, for models that support it [default: medium] [possible values:
+          none, low, medium, high]
       [1m--llm-min-confidence[0m <MIN>
           Minimum confidence a finding needs to be reported [default: 0]
       [1m--llm-prompt[0m <FILE>
           File with a custom judge prompt template
       [1m--llm-cache-capacity[0m <N>
-          Maximum number of cached verdicts kept on disk (least-recently-used eviction); `0` disables the cache entirely [default: 100000]
+          Maximum number of cached verdicts kept on disk (least-recently-used eviction);
+          `0` disables the cache entirely [default: 100000]
   [1m-h[0m, [1m--help[0m
           Print help (see more with '--help')
   [1m-V[0m, [1m--version[0m

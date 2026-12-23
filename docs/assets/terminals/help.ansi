@@ -10,7 +10,8 @@ Polyglot, type-safe internationalization
 
 [1m[4mOptions:[0m
       [1m--log[0m <LOG_LEVEL>
-          Log level. When using a more sophisticated logging setup using RUST_LOG environment variable, this option is overwritten. [env: LOG_LEVEL=]
+          Log level. When using a more sophisticated logging setup using RUST_LOG
+          environment variable, this option is overwritten. [env: LOG_LEVEL=]
       [1m--log-format[0m <LOG_FORMAT>
           log format (json, pretty, or pretty-compact) [env: LOG_FORMAT=]
       [1m--color[0m <COLOR_CHOICE>
@@ -24,15 +25,18 @@ Polyglot, type-safe internationalization
       [1m--strict[0m[=<STRICT>]
           Treat warnings as errors [possible values: true, false]
       [1m--check[0m[=<CHECK_TEMPLATES>]
-          Whether to validate that all templates render successfully [possible values: true, false]
+          Whether to validate that all templates render successfully [possible values:
+          true, false]
       [1m--absolute[0m[=<PRINT_ABSOLUTE_PATHS>]
-          Print absolute paths instead of paths relative to the common base directory [possible values: true, false]
+          Print absolute paths instead of paths relative to the common base directory
+          [possible values: true, false]
       [1m--dry-run[0m[=<DRY_RUN>]
           Run without writing any output files [possible values: true, false]
       [1m--max-keys[0m <N>
           Process only the first `N` translation keys of each config
       [1m--cache-dir[0m <DIR>
-          Directory for cached data (e.g. LLM judge verdicts) [env: GLOBETROTTER_CACHE_DIR=]
+          Directory for cached data (e.g. LLM judge verdicts) [env:
+          GLOBETROTTER_CACHE_DIR=]
   [1m-h[0m, [1m--help[0m
           Print help (see more with '--help')
   [1m-V[0m, [1m--version[0m
