@@ -134,13 +134,19 @@ struct Expanded {
 
 /// Escapes a directory so that a glob joined to it matches the directory itself.
 ///
-/// Only the named components are escaped, because the `?` in a Windows prefix
+/// Only names with glob syntax are escaped.
+/// `glob` opens every other component by name, and the `?` in a Windows prefix
 /// such as `\\?\C:` must stay as it is.
 fn escape_glob(dir: &Path) -> PathBuf {
     dir.components()
-        .map(|component| match component {
-            Component::Normal(name) => glob::Pattern::escape(&name.to_string_lossy()),
-            other => other.as_os_str().to_string_lossy().into_owned(),
+        .map(|component| {
+            let text = component.as_os_str().to_string_lossy();
+            match component {
+                Component::Normal(_) if text.contains(['*', '?', '[']) => {
+                    glob::Pattern::escape(&text)
+                }
+                _ => text.into_owned(),
+            }
         })
         .collect()
 }
@@ -1487,33 +1493,34 @@ mod tests {
         Ok(())
     }
 
-    /// Glob characters in the config directory do not change what a pattern
-    /// matches.
     #[test_util::test]
     fn config_directory_is_not_part_of_the_glob() -> eyre::Result<()> {
-        for name in ["client[old", "client[old]"] {
-            let root = temp_dir("literal-config-directory")?;
-            let base = root.join(name);
-            std::fs::create_dir_all(base.join("config"))?;
-            std::fs::write(base.join("keep.toml"), "")?;
-            std::fs::write(base.join("skip.toml"), "")?;
+        // The CLI passes canonical directories, which have a prefix on Windows.
+        let root = temp_dir("literal-config-directory")?.canonicalize()?;
+        let base = root.join("client[12]");
+        std::fs::create_dir_all(base.join("config"))?;
+        std::fs::write(base.join("keep.toml"), "")?;
+        std::fs::write(base.join("skip.toml"), "")?;
 
-            let input = config::Input::new("../*.toml").with_exclude(["../skip.toml".to_string()]);
-            let mut diagnostics = Vec::new();
-            let resolved = Executor::unique_input_paths(
-                &[input],
-                Some(&base.join("config")),
-                true,
-                None,
-                &mut diagnostics,
-            )
-            .map_ok(|(_input, path)| path)
-            .collect::<Result<Vec<_>, _>>()?;
+        // The directory that `client[12]` matches as a glob.
+        std::fs::create_dir(root.join("client1"))?;
+        std::fs::write(root.join("client1/keep.toml"), "")?;
 
-            assert!(diagnostics.is_empty(), "{diagnostics:?}");
-            assert_eq!(resolved, vec![base.join("keep.toml")]);
-            std::fs::remove_dir_all(root)?;
-        }
+        let input = config::Input::new("../*.toml").with_exclude(["../skip.toml".to_string()]);
+        let mut diagnostics = Vec::new();
+        let resolved = Executor::unique_input_paths(
+            &[input],
+            Some(&base.join("config")),
+            true,
+            None,
+            &mut diagnostics,
+        )
+        .map_ok(|(_input, path)| path)
+        .collect::<Result<Vec<_>, _>>()?;
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(resolved, vec![base.join("keep.toml")]);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 
