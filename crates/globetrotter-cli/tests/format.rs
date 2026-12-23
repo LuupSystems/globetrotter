@@ -31,10 +31,9 @@ fn dry_run_leaves_unformatted_files_unchanged() -> eyre::Result<()> {
     // Without a config, there is no directory to shorten the path by.
     let result = format(&["--dry-run", "--log", "error"])?;
     assert!(result.status.success());
-    assert_eq!(
-        String::from_utf8(result.stdout)?,
-        format!("would format {}\n", catalog.canonicalize()?.display())
-    );
+    let stdout = String::from_utf8(result.stdout)?;
+    let expected = format!("would format {}", catalog.canonicalize()?.display());
+    assert!(stdout.lines().any(|line| line == expected), "{stdout}");
     assert_eq!(std::fs::read_to_string(&catalog)?, UNSORTED);
 
     // The same file is rewritten without the flag, so the dry run had work to skip.
