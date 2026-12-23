@@ -103,3 +103,4 @@ color-eyre.workspace = true
 similar-asserts.workspace = true
 test-util.workspace = true
 tempfile = "3"
+serde_json.workspace = true

@@ -1192,6 +1192,7 @@ dependencies = [
  "globetrotter",
  "indoc",
  "mimalloc",
+ "serde_json",
  "similar-asserts",
  "tempfile",
  "termcolor",
