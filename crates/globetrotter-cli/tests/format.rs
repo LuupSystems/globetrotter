@@ -1,6 +1,7 @@
 //! `format` rewrites translation files in place.
 
 use color_eyre::eyre;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// A catalog whose sections are not in key order.
@@ -93,6 +94,60 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
 
     assert!(format(&["--dry-run=false"])?.status.success());
     assert!(!is_unchanged("preview.toml")?);
+    Ok(())
+}
+
+/// Files are named relative to the config file, unless the flag or an entry that
+/// selects them asks for absolute paths.
+#[test_util::test]
+fn files_are_named_like_generated_outputs() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let root = directory.path().canonicalize()?;
+    std::fs::write(
+        root.join("globetrotter.yaml"),
+        indoc::indoc! {"
+            version: 1
+            configs:
+              app:
+                languages: [en]
+                inputs: [catalogs/app.toml, catalogs/shared.toml]
+              absolute:
+                languages: [en]
+                print_absolute_paths: true
+                inputs: [catalogs/shared.toml]
+        "},
+    )?;
+    let catalogs = root.join("catalogs");
+    std::fs::create_dir(&catalogs)?;
+    for catalog in ["app.toml", "shared.toml"] {
+        std::fs::write(catalogs.join(catalog), UNSORTED)?;
+    }
+    let named = |arguments: &[&str]| -> eyre::Result<Vec<PathBuf>> {
+        let result = Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+            .current_dir(&root)
+            .args(["format", "--dry-run", "--color", "never"])
+            .args(arguments)
+            .output()?;
+        Ok(String::from_utf8(result.stdout)?
+            .lines()
+            .filter_map(|line| line.strip_prefix("would format "))
+            .map(PathBuf::from)
+            .collect())
+    };
+
+    let relative = Path::new("catalogs");
+    assert_eq!(
+        named(&[])?,
+        [relative.join("app.toml"), catalogs.join("shared.toml")]
+    );
+    assert_eq!(
+        named(&["--absolute"])?,
+        [catalogs.join("app.toml"), catalogs.join("shared.toml")]
+    );
+    assert_eq!(
+        named(&["--absolute=false"])?,
+        [relative.join("app.toml"), relative.join("shared.toml")]
+    );
     Ok(())
 }
 
