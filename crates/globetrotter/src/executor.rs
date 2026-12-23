@@ -151,23 +151,31 @@ fn escape_glob(dir: &Path) -> PathBuf {
         .collect()
 }
 
-/// Replaces a `\\?\C:` or `\\?\UNC\server\share` prefix with its ordinary form.
+/// Spells a path that starts with `\\?\C:` or `\\?\UNC\server\share` with `C:\` or
+/// `\\server\share\` instead.
 ///
-/// `glob` finds nothing on a network share with the former prefix, and exclusions
-/// only compare equal to inputs that have the same prefix.
-fn with_ordinary_prefix(path: &Path) -> PathBuf {
-    path.components()
-        .map(|component| match component {
-            Component::Prefix(prefix) => match prefix.kind() {
-                Prefix::VerbatimDisk(letter) => format!("{}:", char::from(letter)).into(),
-                Prefix::VerbatimUNC(server, share) => {
-                    format!(r"\\{}\{}", server.display(), share.display()).into()
-                }
-                _ => prefix.as_os_str().to_owned(),
-            },
-            other => other.as_os_str().to_owned(),
-        })
-        .collect()
+/// Canonical Windows paths have the `\\?\` form.
+/// `glob` finds nothing on a network share in that form, and an exclusion only
+/// removes a match that is spelled the same way.
+///
+/// The replacement ends in a separator because the `\\?\` form is rooted without one.
+/// Without the separator, `C:` is the current directory of the drive, and `glob`
+/// panics on a bare `\\server\share`.
+fn without_verbatim_prefix(path: &Path) -> PathBuf {
+    let mut components = path.components();
+    let Some(Component::Prefix(prefix)) = components.next() else {
+        return path.to_path_buf();
+    };
+    let root = match prefix.kind() {
+        Prefix::VerbatimDisk(letter) => format!(r"{}:\", char::from(letter)),
+        Prefix::VerbatimUNC(server, share) => {
+            format!(r"\\{}\{}\", server.display(), share.display())
+        }
+        _ => return path.to_path_buf(),
+    };
+    let mut ordinary = PathBuf::from(root);
+    ordinary.extend(components);
+    ordinary
 }
 
 /// Expands a path or glob pattern; the matches are what the file system
@@ -180,7 +188,7 @@ fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expand
     // Only the configured part is a glob, not the directory of the config file.
     let base_dir = base_dir.map(escape_glob);
     let glob_pattern =
-        with_ordinary_prefix(&resolve_path(base_dir.as_deref(), path_or_glob_pattern));
+        without_verbatim_prefix(&resolve_path(base_dir.as_deref(), path_or_glob_pattern));
     let options = glob::MatchOptions {
         case_sensitive: false,
         require_literal_separator: false,
@@ -1537,6 +1545,7 @@ mod tests {
         )
         .map(|resolved| -> eyre::Result<PathBuf> {
             let (_input, path) = resolved?;
+            // On Windows the matches lack the prefix of the canonical directory.
             Ok(path.canonicalize()?)
         })
         .collect::<eyre::Result<Vec<_>>>()?;
@@ -1585,8 +1594,11 @@ mod tests {
             let canonical = directory.canonicalize()?;
             // An exclusion can use either spelling of the directory.
             for excluded in [&directory, &canonical] {
-                let skip = excluded.join("skip.toml").to_string_lossy().into_owned();
-                let input = config::Input::new("*.toml").with_exclude([skip]);
+                // The drive or share on its own has no separator after it.
+                let prefix: PathBuf = excluded.components().take(1).collect();
+                let exclude = [excluded.join("skip.toml"), prefix]
+                    .map(|path| path.to_string_lossy().into_owned());
+                let input = config::Input::new("*.toml").with_exclude(exclude);
                 let resolved = Executor::unique_input_paths(
                     &[input],
                     Some(&canonical),
