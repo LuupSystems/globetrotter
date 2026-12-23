@@ -3,12 +3,19 @@
 use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
 use globetrotter::config::{Settings, SettingsLayer};
-use globetrotter::progress::print_line;
+use globetrotter::error::Tally;
+use globetrotter::progress::{display_path, print_line};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use toml_edit::{ArrayOfTables, Decor, Item, KeyMut, Table};
 use toml_parser::{Source, lexer::TokenKind};
+
+/// The settings that decide how `format` treats a file.
+#[derive(Clone, Copy)]
+struct FileSettings {
+    dry_run: bool,
+    print_absolute_path: bool,
+}
 
 impl crate::Globetrotter {
     /// Formats translation files in place by sorting their keys.
@@ -23,15 +30,23 @@ impl crate::Globetrotter {
     ///
     /// # Errors
     ///
-    /// Returns an error if an input pattern cannot be resolved, if a translation
-    /// file cannot be read, parsed as TOML, or written back, or — in `--check`
-    /// mode — if any file is not already formatted.
+    /// Returns an error if an input pattern cannot be resolved, or matches nothing
+    /// with `--strict`; if a translation file cannot be read, parsed as TOML, or
+    /// written back; or — in `--check` mode — if any file is not already formatted.
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
         let overrides = self.options.settings_layer();
+        let resolve = |layer: &SettingsLayer| {
+            let settings = Settings::resolve(layer, &overrides);
+            FileSettings {
+                dry_run: settings.dry_run,
+                print_absolute_path: settings.print_absolute_paths,
+            }
+        };
 
-        // Pair every selected file with the dry-run setting of its source.
+        // Pair every selected file with the settings of its source.
         let mut selected = Vec::new();
+        let mut tally = Tally::default();
         for config_file in &self.configs {
             let mut diagnostics = Vec::new();
             let files = globetrotter::executor::resolve_input_files(
@@ -41,28 +56,37 @@ impl crate::Globetrotter {
             );
             // Emit the diagnostics collected before the first resolution error.
             for diagnostic in &diagnostics {
+                tally.record(diagnostic.severity);
                 self.diagnostic_printer.emit(diagnostic).await?;
             }
-            let settings = Settings::resolve(&config_file.config.settings, &overrides);
-            selected.extend(files?.into_iter().map(|path| (path, settings.dry_run)));
+            let settings = resolve(&config_file.config.settings);
+            selected.extend(files?.into_iter().map(|path| (path, settings)));
         }
-        let dry_run = Settings::resolve(&SettingsLayer::default(), &overrides).dry_run;
+        tally.fail_on_errors()?;
+        let settings = resolve(&SettingsLayer::default());
         selected.extend(
             self.options
                 .translations
                 .iter()
-                .map(|path| (path.clone(), dry_run)),
+                .map(|path| (path.clone(), settings)),
         );
 
         // Canonicalize all sources so aliases and overlapping globs cannot
         // format the same file twice.
-        // A file stays unchanged only if every source that selects it is a dry run.
+        // A file stays unchanged only if every source that selects it is a dry run,
+        // and is named by its absolute path if any of them asks for that.
         let mut paths = BTreeMap::new();
-        for (path, dry_run) in selected {
+        for (path, settings) in selected {
             let path = tokio::fs::canonicalize(&path)
                 .await
                 .wrap_err_with(|| eyre::eyre!("failed to open: {path:?}"))?;
-            *paths.entry(path).or_insert(true) &= dry_run;
+            paths
+                .entry(path)
+                .and_modify(|merged: &mut FileSettings| {
+                    merged.dry_run &= settings.dry_run;
+                    merged.print_absolute_path |= settings.print_absolute_path;
+                })
+                .or_insert(settings);
         }
 
         if paths.is_empty() {
@@ -72,8 +96,8 @@ impl crate::Globetrotter {
         }
 
         // Format or verify every unique translation file.
-        let mut unformatted: Vec<PathBuf> = Vec::new();
-        for (path, dry_run) in &paths {
+        let mut unformatted = 0;
+        for (path, settings) in &paths {
             let original = tokio::fs::read_to_string(path)
                 .await
                 .wrap_err_with(|| eyre::eyre!("failed to read: {path:?}"))?;
@@ -84,25 +108,27 @@ impl crate::Globetrotter {
                 continue;
             }
 
-            unformatted.push(path.clone());
+            unformatted += 1;
+            let display_path = display_path(
+                self.global_base_dir_for_display.as_deref(),
+                path,
+                settings.print_absolute_path,
+            );
             if options.check {
-                tracing::warn!(path = %path.display(), "not formatted");
-            } else if *dry_run {
-                print_line(format_args!("would format {}", path.display()))?;
+                tracing::warn!(path = %display_path.display(), "not formatted");
+            } else if settings.dry_run {
+                print_line(format_args!("would format {}", display_path.display()))?;
             } else {
                 tokio::fs::write(path, &formatted)
                     .await
                     .wrap_err_with(|| eyre::eyre!("failed to write: {path:?}"))?;
-                tracing::info!(path = %path.display(), "formatted");
+                tracing::info!(path = %display_path.display(), "formatted");
             }
         }
 
         // Check mode reports every unformatted file before failing.
-        if options.check && !unformatted.is_empty() {
-            eyre::bail!(
-                "{} translation file(s) are not formatted",
-                unformatted.len()
-            );
+        if options.check && unformatted > 0 {
+            eyre::bail!("{unformatted} translation file(s) are not formatted");
         }
 
         Ok(())

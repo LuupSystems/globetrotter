@@ -11,7 +11,7 @@ use crate::{
     },
     error::{self, Error, FailedWithErrors, IoError, OutputError, Tally},
     model,
-    progress::{Logger, relative_to},
+    progress::{Logger, display_path},
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
 use futures::future::{Future, TryFutureExt};
@@ -478,16 +478,6 @@ impl Executor {
         Ok(tally)
     }
 
-    /// The path as it is logged: absolute, or relative to the common base
-    /// directory of all configs.
-    fn display_path(&self, path: &Path, settings: &Settings) -> PathBuf {
-        if settings.print_absolute_paths {
-            path.to_path_buf()
-        } else {
-            relative_to(self.global_base_dir_for_display.as_deref(), path)
-        }
-    }
-
     /// Writes one generated file, or only announces it during a dry run.
     ///
     /// Returns the outcome to log after a config's aligned prefix.
@@ -497,7 +487,11 @@ impl Executor {
         contents: &[u8],
         settings: &Settings,
     ) -> Result<String, IoError> {
-        let display_path = self.display_path(path, settings);
+        let display_path = display_path(
+            self.global_base_dir_for_display.as_deref(),
+            path,
+            settings.print_absolute_paths,
+        );
         if settings.dry_run {
             return Ok(self.logger.dry_run_would_write(&display_path).to_string());
         }

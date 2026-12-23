@@ -47,6 +47,19 @@ pub fn relative_to(base_dir: Option<&Path>, path: &Path) -> PathBuf {
         .unwrap_or_else(|| path.to_path_buf())
 }
 
+/// Returns `path` as progress output names it.
+///
+/// That is the path itself if `absolute` is set, and otherwise its path relative
+/// to `base_dir`, the common directory of all configs, as in [`relative_to`].
+#[must_use]
+pub fn display_path(base_dir: Option<&Path>, path: &Path, absolute: bool) -> PathBuf {
+    if absolute {
+        path.to_path_buf()
+    } else {
+        relative_to(base_dir, path)
+    }
+}
+
 /// Prints one line to stdout, or nothing if the reader of stdout is gone.
 ///
 /// `globetrotter | head` closes the pipe while files are still being written,
