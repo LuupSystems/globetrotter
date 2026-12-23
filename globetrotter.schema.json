@@ -246,7 +246,7 @@
             },
             "prepend_relative_path": {
               "type": "boolean",
-              "description": "Prepend each file's path, relative to this configuration file and without its extension, to its keys. Replaces `prepend_filename` when both are set."
+              "description": "Prepend each file's path, relative to this configuration file and without its extension, to its keys. Replaces `prepend_filename` when both are `true`."
             },
             "separator": {
               "type": "string",
