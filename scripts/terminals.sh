@@ -40,11 +40,13 @@ session() {
 
 # Run globetrotter in an example directory, merging what it prints on both streams, as a user sees
 # it. Lint exits non-zero when it finds something, which is the point of the `checks` capture.
+# clap wraps help to `COLUMNS` only when no stream is a terminal, so stdin is detached as well.
 # Usage: run <example> <args...>
 run() {
   local dir="$examples/$1"
   shift
-  (cd "$dir" && "$globetrotter" --color always "$@" 2>&1 || true) | sed "s|$dir/||g"
+  (cd "$dir" && COLUMNS=90 "$globetrotter" --color always "$@" 2>&1 </dev/null || true) |
+    sed "s|$dir/||g"
 }
 
 # Generation writes its files concurrently, so the rows come in any order; they are sorted, and the
@@ -65,7 +67,7 @@ run checks lint |
   sed -E 's/ in [0-9.]+m?s$/ in 0ms/' |
   session checks "globetrotter lint"
 
-# The short help, which lists every option with its default on one or two lines.
+# The short help, which describes every option in a line or two.
 run quickstart -h | session help "globetrotter -h"
 run quickstart format -h | session format-help "globetrotter format -h"
 run quickstart lint -h | session lint-help "globetrotter lint -h"
