@@ -55,7 +55,10 @@ fn commands_finish_without_a_reader() -> eyre::Result<()> {
     assert!(globetrotter(&["format", "--dry-run"])?.status()?.success());
 
     // An aborted lint exits with 1 too, so its summary has to show that it finished.
-    let lint = globetrotter(&["lint"])?.stdout(Stdio::piped()).output()?;
+    let lint = globetrotter(&["lint", "--log", "warn"])?
+        .env_remove("RUST_LOG")
+        .stdout(Stdio::piped())
+        .output()?;
     assert_eq!(lint.status.code(), Some(1));
     let stdout = String::from_utf8(lint.stdout)?;
     assert!(stdout.contains("found 1 warning"), "{stdout}");
