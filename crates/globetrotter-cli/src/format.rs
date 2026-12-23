@@ -4,11 +4,18 @@ use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
 use globetrotter::config::{Settings, SettingsLayer};
 use globetrotter::error::Tally;
-use globetrotter::progress::{print_line, relative_to};
+use globetrotter::progress::{display_path, print_line};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use toml_edit::{ArrayOfTables, Decor, Item, KeyMut, Table};
 use toml_parser::{Source, lexer::TokenKind};
+
+/// The settings that decide how `format` treats a file.
+#[derive(Clone, Copy)]
+struct FileSettings {
+    dry_run: bool,
+    print_absolute_path: bool,
+}
 
 impl crate::Globetrotter {
     /// Formats translation files in place by sorting their keys.
@@ -29,6 +36,13 @@ impl crate::Globetrotter {
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
         let overrides = self.options.settings_layer();
+        let resolve = |layer: &SettingsLayer| {
+            let settings = Settings::resolve(layer, &overrides);
+            FileSettings {
+                dry_run: settings.dry_run,
+                print_absolute_path: settings.print_absolute_paths,
+            }
+        };
 
         // Pair every selected file with the settings of its source.
         let mut selected = Vec::new();
@@ -45,16 +59,16 @@ impl crate::Globetrotter {
                 tally.record(diagnostic.severity);
                 self.diagnostic_printer.emit(diagnostic).await?;
             }
-            let settings = Settings::resolve(&config_file.config.settings, &overrides);
-            selected.extend(files?.into_iter().map(|path| (path, settings.clone())));
+            let settings = resolve(&config_file.config.settings);
+            selected.extend(files?.into_iter().map(|path| (path, settings)));
         }
         tally.fail_on_errors()?;
-        let settings = Settings::resolve(&SettingsLayer::default(), &overrides);
+        let settings = resolve(&SettingsLayer::default());
         selected.extend(
             self.options
                 .translations
                 .iter()
-                .map(|path| (path.clone(), settings.clone())),
+                .map(|path| (path.clone(), settings)),
         );
 
         // Canonicalize all sources so aliases and overlapping globs cannot
@@ -68,9 +82,9 @@ impl crate::Globetrotter {
                 .wrap_err_with(|| eyre::eyre!("failed to open: {path:?}"))?;
             paths
                 .entry(path)
-                .and_modify(|merged: &mut Settings| {
+                .and_modify(|merged: &mut FileSettings| {
                     merged.dry_run &= settings.dry_run;
-                    merged.print_absolute_paths |= settings.print_absolute_paths;
+                    merged.print_absolute_path |= settings.print_absolute_path;
                 })
                 .or_insert(settings);
         }
@@ -95,11 +109,11 @@ impl crate::Globetrotter {
             }
 
             unformatted += 1;
-            let display_path = if settings.print_absolute_paths {
-                path.clone()
-            } else {
-                relative_to(self.global_base_dir_for_display.as_deref(), path)
-            };
+            let display_path = display_path(
+                self.global_base_dir_for_display.as_deref(),
+                path,
+                settings.print_absolute_path,
+            );
             if options.check {
                 tracing::warn!(path = %display_path.display(), "not formatted");
             } else if settings.dry_run {

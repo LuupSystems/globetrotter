@@ -28,14 +28,12 @@ fn dry_run_leaves_unformatted_files_unchanged() -> eyre::Result<()> {
     };
 
     // The file is named on stdout, which no log level hides.
+    // Without a config, there is no directory to shorten the path by.
     let result = format(&["--dry-run", "--log", "error"])?;
     assert!(result.status.success());
-    let stdout = String::from_utf8(result.stdout)?;
-    assert!(
-        stdout
-            .lines()
-            .any(|line| line.starts_with("would format ") && line.ends_with("catalog.toml")),
-        "{stdout}"
+    assert_eq!(
+        String::from_utf8(result.stdout)?,
+        format!("would format {}\n", catalog.canonicalize()?.display())
     );
     assert_eq!(std::fs::read_to_string(&catalog)?, UNSORTED);
 
@@ -97,28 +95,35 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
     Ok(())
 }
 
-/// Files are named relative to the config file, unless the flag or an entry that
-/// selects them asks for absolute paths.
+/// Files are named relative to the common directory of the configs, unless the
+/// flag or a config that selects them asks for absolute paths.
 #[test_util::test]
 fn files_are_named_like_generated_outputs() -> eyre::Result<()> {
     let directory = tempfile::tempdir()?;
     let root = directory.path().canonicalize()?;
+    let catalogs = root.join("catalogs");
+    for directory in ["app", "absolute", "catalogs"] {
+        std::fs::create_dir(root.join(directory))?;
+    }
     std::fs::write(
-        root.join("globetrotter.yaml"),
+        root.join("app/globetrotter.yaml"),
         indoc::indoc! {"
             version: 1
-            configs:
-              app:
-                languages: [en]
-                inputs: [catalogs/app.toml, catalogs/shared.toml]
-              absolute:
-                languages: [en]
-                print_absolute_paths: true
-                inputs: [catalogs/shared.toml]
+            config:
+              languages: [en]
+              inputs: [../catalogs/app.toml, ../catalogs/shared.toml]
         "},
     )?;
-    let catalogs = root.join("catalogs");
-    std::fs::create_dir(&catalogs)?;
+    std::fs::write(
+        root.join("absolute/globetrotter.yaml"),
+        indoc::indoc! {"
+            version: 1
+            config:
+              languages: [en]
+              print_absolute_paths: true
+              inputs: [../catalogs/shared.toml]
+        "},
+    )?;
     for catalog in ["app.toml", "shared.toml"] {
         std::fs::write(catalogs.join(catalog), UNSORTED)?;
     }
@@ -128,6 +133,7 @@ fn files_are_named_like_generated_outputs() -> eyre::Result<()> {
             .args(["format", "--dry-run", "--color", "never"])
             .args(arguments)
             .output()?;
+        assert!(result.status.success());
         Ok(String::from_utf8(result.stdout)?
             .lines()
             .filter_map(|line| line.strip_prefix("would format "))
@@ -136,16 +142,21 @@ fn files_are_named_like_generated_outputs() -> eyre::Result<()> {
     };
 
     let relative = Path::new("catalogs");
+    for [first, second] in [["app", "absolute"], ["absolute", "app"]] {
+        let configs = ["--config", first, "--config", second];
+        assert_eq!(
+            named(&configs)?,
+            [relative.join("app.toml"), catalogs.join("shared.toml")]
+        );
+    }
+
+    let configs = ["--config", "app", "--config", "absolute"];
     assert_eq!(
-        named(&[])?,
-        [relative.join("app.toml"), catalogs.join("shared.toml")]
-    );
-    assert_eq!(
-        named(&["--absolute"])?,
+        named(&[&configs[..], &["--absolute"]].concat())?,
         [catalogs.join("app.toml"), catalogs.join("shared.toml")]
     );
     assert_eq!(
-        named(&["--absolute=false"])?,
+        named(&[&configs[..], &["--absolute=false"]].concat())?,
         [relative.join("app.toml"), relative.join("shared.toml")]
     );
     Ok(())
