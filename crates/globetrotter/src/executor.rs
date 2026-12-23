@@ -1548,6 +1548,39 @@ mod tests {
         Ok(())
     }
 
+    /// Canonical config directories have a `\\?\` prefix on Windows.
+    #[cfg(windows)]
+    #[test_util::test]
+    fn canonical_config_directories_resolve_inputs_on_windows() -> eyre::Result<()> {
+        let root = temp_dir("canonical-config-directory")?;
+        std::fs::write(root.join("keep.toml"), "")?;
+        std::fs::write(root.join("skip.toml"), "")?;
+
+        // Excludes a file by its ordinary absolute path, as a user would write it.
+        let resolve = |directory: &str| -> eyre::Result<Vec<String>> {
+            let input =
+                config::Input::new("*.toml").with_exclude([format!(r"{directory}\skip.toml")]);
+            let base = Path::new(directory).canonicalize()?;
+            let paths =
+                Executor::unique_input_paths(&[input], Some(&base), true, None, &mut vec![])
+                    .map_ok(|(_input, path)| path)
+                    .collect::<Result<Vec<_>, _>>()?;
+            Ok(paths
+                .iter()
+                .filter_map(|path| path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .collect())
+        };
+        let on_drive = root.canonicalize()?.to_string_lossy().replace(r"\\?\", "");
+        let on_share = format!(r"\\localhost\{}", on_drive.replacen(':', "$", 1));
+        assert_eq!(
+            [resolve(&on_drive)?, resolve(&on_share)?],
+            [["keep.toml"], ["keep.toml"]]
+        );
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
     /// Every enabled backend excludes its generated file without excluding siblings.
     #[test_util::test]
     fn output_files_include_all_generated_files() -> eyre::Result<()> {
