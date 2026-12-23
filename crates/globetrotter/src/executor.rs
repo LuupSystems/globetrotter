@@ -24,7 +24,7 @@ use globetrotter_model::{
 use itertools::Itertools;
 use normalize_path::NormalizePath;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -132,18 +132,41 @@ struct Expanded {
     paths: Vec<Result<PathBuf, Error>>,
 }
 
+/// Escapes a directory so that a glob joined to it matches the directory itself.
+///
+/// Only names with glob syntax are escaped.
+/// `glob` opens every other component by name, and the `?` in a Windows prefix
+/// such as `\\?\C:` must stay as it is.
+fn escape_glob(dir: &Path) -> PathBuf {
+    dir.components()
+        .map(|component| {
+            let text = component.as_os_str().to_string_lossy();
+            match component {
+                Component::Normal(_) if text.contains(['*', '?', '[']) => {
+                    glob::Pattern::escape(&text)
+                }
+                _ => text.into_owned(),
+            }
+        })
+        .collect()
+}
+
 /// Expands a path or glob pattern; the matches are what the file system
 /// yields and are not canonicalized.
 fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expanded {
-    let pattern = resolve_path(base_dir, Path::new(path_or_glob_pattern))
+    let path_or_glob_pattern = Path::new(path_or_glob_pattern);
+    let pattern = resolve_path(base_dir, path_or_glob_pattern)
         .to_string_lossy()
         .into_owned();
+    // Only the configured part is a glob, not the directory of the config file.
+    let base_dir = base_dir.map(escape_glob);
+    let glob_pattern = resolve_path(base_dir.as_deref(), path_or_glob_pattern);
     let options = glob::MatchOptions {
         case_sensitive: false,
         require_literal_separator: false,
         require_literal_leading_dot: false,
     };
-    let paths = match glob::glob_with(&pattern, options) {
+    let paths = match glob::glob_with(&glob_pattern.to_string_lossy(), options) {
         Err(source) => vec![Err(Error::Pattern {
             source,
             path: pattern.clone(),
@@ -1467,6 +1490,37 @@ mod tests {
         assert_eq!(resolved, vec![keep]);
 
         std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[test_util::test]
+    fn config_directory_is_not_part_of_the_glob() -> eyre::Result<()> {
+        // The CLI passes canonical directories, which have a prefix on Windows.
+        let root = temp_dir("literal-config-directory")?.canonicalize()?;
+        let base = root.join("client[12]");
+        std::fs::create_dir_all(base.join("config"))?;
+        std::fs::write(base.join("keep.toml"), "")?;
+        std::fs::write(base.join("skip.toml"), "")?;
+
+        // The directory that `client[12]` matches as a glob.
+        std::fs::create_dir(root.join("client1"))?;
+        std::fs::write(root.join("client1/keep.toml"), "")?;
+
+        let input = config::Input::new("../*.toml").with_exclude(["../skip.toml".to_string()]);
+        let mut diagnostics = Vec::new();
+        let resolved = Executor::unique_input_paths(
+            &[input],
+            Some(&base.join("config")),
+            true,
+            None,
+            &mut diagnostics,
+        )
+        .map_ok(|(_input, path)| path)
+        .collect::<Result<Vec<_>, _>>()?;
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(resolved, vec![base.join("keep.toml")]);
+        std::fs::remove_dir_all(root)?;
         Ok(())
     }
 
