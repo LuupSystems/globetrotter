@@ -19,17 +19,21 @@ fn dry_run_leaves_unformatted_files_unchanged() -> eyre::Result<()> {
     let format = |arguments: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_globetrotter"))
             .current_dir(directory.path())
-            .env("RUST_LOG", "info")
             .args(["format", "--color", "never", "-i", "catalog.toml"])
             .args(arguments)
             .output()
     };
 
-    let result = format(&["--dry-run"])?;
-    let printed = [result.stdout, result.stderr].concat();
-    let printed = String::from_utf8_lossy(&printed);
-    assert!(result.status.success(), "{printed}");
-    assert!(printed.contains("would format"), "{printed}");
+    // The file is named on stdout, which no log level hides.
+    let result = format(&["--dry-run", "--log", "error"])?;
+    assert!(result.status.success());
+    let stdout = String::from_utf8(result.stdout)?;
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line.starts_with("would format ") && line.ends_with("catalog.toml")),
+        "{stdout}"
+    );
     assert_eq!(std::fs::read_to_string(&catalog)?, unsorted);
 
     // The same file is rewritten without the flag, so the dry run had work to skip.

@@ -70,7 +70,7 @@ impl crate::Globetrotter {
             if options.check {
                 tracing::warn!(path = %path.display(), "not formatted");
             } else if dry_run {
-                tracing::info!(path = %path.display(), "would format");
+                println!("would format {}", path.display());
             } else {
                 tokio::fs::write(path, &formatted)
                     .await
