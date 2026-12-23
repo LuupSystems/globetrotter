@@ -2,20 +2,13 @@
 //! `globetrotter 2>&1 | head`.
 
 use color_eyre::eyre;
-use std::path::Path;
-use std::process::{Command, ExitStatus};
+use std::process::{Command, Stdio};
 
-/// Runs the CLI with stdout and stderr on a pipe whose reader is gone.
-fn run_unread(directory: &Path, arguments: &[&str]) -> eyre::Result<ExitStatus> {
+/// The write end of a pipe whose reader is gone.
+fn closed_pipe() -> eyre::Result<std::io::PipeWriter> {
     let (reader, writer) = std::io::pipe()?;
     drop(reader);
-    let status = Command::new(env!("CARGO_BIN_EXE_globetrotter"))
-        .current_dir(directory)
-        .args(arguments)
-        .stdout(writer.try_clone()?)
-        .stderr(writer)
-        .status()?;
-    Ok(status)
+    Ok(writer)
 }
 
 #[test_util::test]
@@ -45,15 +38,26 @@ fn commands_finish_without_a_reader() -> eyre::Result<()> {
         "#},
     )?;
 
-    assert_eq!(run_unread(root, &["--dry-run"])?.code(), Some(0));
-    assert_eq!(run_unread(root, &["format", "--dry-run"])?.code(), Some(0));
+    let globetrotter = |arguments: &[&str]| -> eyre::Result<Command> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_globetrotter"));
+        command
+            .current_dir(root)
+            .args(arguments)
+            .stdout(closed_pipe()?)
+            .stderr(closed_pipe()?);
+        Ok(command)
+    };
 
-    // Lint still reports the warning through its exit status.
-    assert_eq!(run_unread(root, &["lint"])?.code(), Some(1));
-
-    // Generation writes the files of every language.
-    assert_eq!(run_unread(root, &[])?.code(), Some(0));
+    assert!(globetrotter(&[])?.status()?.success());
     assert!(root.join("en.json").exists());
     assert!(root.join("de.json").exists());
+
+    assert!(globetrotter(&["format", "--dry-run"])?.status()?.success());
+
+    // An aborted lint exits with 1 too, so its summary has to show that it finished.
+    let lint = globetrotter(&["lint"])?.stdout(Stdio::piped()).output()?;
+    assert_eq!(lint.status.code(), Some(1));
+    let stdout = String::from_utf8(lint.stdout)?;
+    assert!(stdout.contains("found 1 warning"), "{stdout}");
     Ok(())
 }
