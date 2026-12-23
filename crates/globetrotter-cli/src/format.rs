@@ -20,9 +20,9 @@ impl crate::Globetrotter {
     ///
     /// # Errors
     ///
-    /// Returns an error if a translation file cannot be read, parsed as TOML, or
-    /// written back, or — in `--check` mode — if any file is not already
-    /// formatted.
+    /// Returns an error if an input pattern cannot be resolved, if a translation
+    /// file cannot be read, parsed as TOML, or written back, or — in `--check`
+    /// mode — if any file is not already formatted.
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
         let dry_run = self.options.dry_run.unwrap_or(false);
@@ -31,9 +31,11 @@ impl crate::Globetrotter {
         let mut diagnostics = Vec::new();
         let files =
             globetrotter::executor::resolve_input_files(&self.configs, strict, &mut diagnostics);
+        // Name the patterns that matched nothing even when another one is invalid.
         for diagnostic in &diagnostics {
             self.diagnostic_printer.emit(diagnostic).await?;
         }
+        let files = files?;
 
         // Canonicalize all sources so aliases and overlapping globs cannot
         // format the same file twice.
