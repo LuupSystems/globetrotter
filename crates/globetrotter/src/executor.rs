@@ -1221,29 +1221,32 @@ fn output_files(configs: &config::Configs<FileId>) -> BTreeSet<PathBuf> {
 ///
 /// Patterns that match no files push a diagnostic into `diagnostics`. The
 /// returned paths are sorted and de-duplicated but not canonicalized.
-#[must_use]
+///
+/// # Errors
+///
+/// Returns an error if an input or exclude pattern is not a valid glob, or if
+/// a directory it searches cannot be read.
 pub fn resolve_input_files(
     configs: &config::Configs<FileId>,
     strict: bool,
     diagnostics: &mut Vec<Diagnostic<FileId>>,
-) -> Vec<PathBuf> {
+) -> Result<Vec<PathBuf>, Error> {
     let mut paths: Vec<PathBuf> = Vec::new();
     for config_file in configs {
-        let resolved: Vec<PathBuf> = Executor::unique_input_paths(
+        for resolved in Executor::unique_input_paths(
             &config_file.config.inputs,
             config_file.config_dir.as_deref(),
             strict,
             config_file.file_id,
             diagnostics,
-        )
-        .filter_map(Result::ok)
-        .map(|(_input, path)| path)
-        .collect();
-        paths.extend(resolved);
+        ) {
+            let (_input, path) = resolved?;
+            paths.push(path);
+        }
     }
     paths.sort();
     paths.dedup();
-    paths
+    Ok(paths)
 }
 
 #[cfg(test)]
