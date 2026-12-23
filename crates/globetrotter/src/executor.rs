@@ -1478,7 +1478,7 @@ mod tests {
     /// even when an exclusion matches nothing.
     #[test_util::test]
     fn unique_input_paths_respects_exclude_patterns() -> eyre::Result<()> {
-        let dir = temp_dir("exclude-patterns")?;
+        let dir = temp_dir("exclude-patterns")?.canonicalize()?;
         let keep = dir.join("keep.toml");
         let skip = dir.join("skip.toml");
         std::fs::write(
