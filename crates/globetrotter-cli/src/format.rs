@@ -16,6 +16,8 @@ impl crate::Globetrotter {
     /// the top of the file in source order, followed by one blank line.
     /// Values are preserved and spacing between keys and sections is normalized.
     ///
+    /// With `--dry-run`, the files that would change are only named.
+    ///
     /// # Errors
     ///
     /// Returns an error if a translation file cannot be read, parsed as TOML, or
@@ -23,6 +25,7 @@ impl crate::Globetrotter {
     /// formatted.
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
+        let dry_run = self.options.dry_run.unwrap_or(false);
 
         // Resolve configured translation files before adding explicit paths.
         let mut diagnostics = Vec::new();
@@ -66,6 +69,8 @@ impl crate::Globetrotter {
             unformatted.push(path.clone());
             if options.check {
                 tracing::warn!(path = %path.display(), "not formatted");
+            } else if dry_run {
+                println!("would format {}", path.display());
             } else {
                 tokio::fs::write(path, &formatted)
                     .await
