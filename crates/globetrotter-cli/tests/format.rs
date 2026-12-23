@@ -69,7 +69,10 @@ fn invalid_input_pattern_fails_before_formatting() -> eyre::Result<()> {
         .output()?;
     assert!(!result.status.success());
     let stderr = String::from_utf8(result.stderr)?;
-    assert!(stderr.contains("invalid glob pattern"), "{stderr}");
+    assert!(
+        stderr.contains("invalid glob pattern") && stderr.contains("broken[.toml"),
+        "{stderr}"
+    );
     assert_eq!(std::fs::read_to_string(&catalog)?, UNSORTED);
     Ok(())
 }

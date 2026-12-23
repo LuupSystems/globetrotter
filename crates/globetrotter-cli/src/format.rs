@@ -31,7 +31,7 @@ impl crate::Globetrotter {
         let mut diagnostics = Vec::new();
         let files =
             globetrotter::executor::resolve_input_files(&self.configs, strict, &mut diagnostics);
-        // Name the patterns that matched nothing even when another one is invalid.
+        // Emit the diagnostics collected before the first resolution error.
         for diagnostic in &diagnostics {
             self.diagnostic_printer.emit(diagnostic).await?;
         }
