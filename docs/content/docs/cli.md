@@ -57,6 +57,8 @@ belongs to; `#!` comments stay at the top of the file, as
 [file-level comments]({{< ref "translations.md#file-level-comments" >}}) describes.
 `--check` changes nothing and exits with an error when a file would change, for CI. `--dry-run`
 changes nothing either and names the files that would change.
+Without the flag, `dry_run: true` in a config entry does the same for files that only such entries
+select.
 
 ## Lint
 
