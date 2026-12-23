@@ -208,9 +208,8 @@ fn strict_fails_on_unmatched_patterns() -> eyre::Result<()> {
     Ok(())
 }
 
-/// A file that is not valid TOML fails the run before any other is rewritten.
 #[test_util::test]
-fn invalid_file_fails_before_formatting() -> eyre::Result<()> {
+fn invalid_toml_leaves_other_files_unchanged() -> eyre::Result<()> {
     let directory = tempfile::tempdir()?;
     // Files are formatted in the order of their paths, so the valid one is first.
     let valid = directory.path().join("a.toml");
@@ -223,7 +222,10 @@ fn invalid_file_fails_before_formatting() -> eyre::Result<()> {
         .output()?;
     assert!(!result.status.success());
     let stderr = String::from_utf8(result.stderr)?;
-    assert!(stderr.contains("b.toml"), "{stderr}");
+    assert!(
+        stderr.contains("failed to format") && stderr.contains("b.toml"),
+        "{stderr}"
+    );
     assert_eq!(std::fs::read_to_string(&valid)?, UNSORTED);
     Ok(())
 }
