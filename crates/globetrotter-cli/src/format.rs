@@ -95,8 +95,9 @@ impl crate::Globetrotter {
             );
         }
 
-        // Format or verify every unique translation file.
-        let mut unformatted = 0;
+        // Format every unique file before writing any, so that an invalid one
+        // leaves the others unchanged.
+        let mut unformatted = Vec::new();
         for (path, settings) in &paths {
             let original = tokio::fs::read_to_string(path)
                 .await
@@ -104,11 +105,13 @@ impl crate::Globetrotter {
             let formatted = format_str(&original, options.order)
                 .wrap_err_with(|| eyre::eyre!("failed to format: {path:?}"))?;
 
-            if formatted == original {
-                continue;
+            if formatted != original {
+                unformatted.push((path, settings, formatted));
             }
+        }
 
-            unformatted += 1;
+        // Report or write the files that change.
+        for (path, settings, formatted) in &unformatted {
             let display_path = display_path(
                 self.global_base_dir_for_display.as_deref(),
                 path,
@@ -119,7 +122,7 @@ impl crate::Globetrotter {
             } else if settings.dry_run {
                 print_line(format_args!("would format {}", display_path.display()))?;
             } else {
-                tokio::fs::write(path, &formatted)
+                tokio::fs::write(path, formatted)
                     .await
                     .wrap_err_with(|| eyre::eyre!("failed to write: {path:?}"))?;
                 tracing::info!(path = %display_path.display(), "formatted");
@@ -127,8 +130,11 @@ impl crate::Globetrotter {
         }
 
         // Check mode reports every unformatted file before failing.
-        if options.check && unformatted > 0 {
-            eyre::bail!("{unformatted} translation file(s) are not formatted");
+        if options.check && !unformatted.is_empty() {
+            eyre::bail!(
+                "{} translation file(s) are not formatted",
+                unformatted.len()
+            );
         }
 
         Ok(())
