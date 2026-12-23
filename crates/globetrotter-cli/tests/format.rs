@@ -44,8 +44,8 @@ fn dry_run_leaves_unformatted_files_unchanged() -> eyre::Result<()> {
     Ok(())
 }
 
-/// Each config entry's `dry_run` covers the files that only it selects, and the
-/// flag overrides it.
+/// Each config entry's `dry_run` covers the files that nothing else selects, and
+/// the flag overrides it.
 #[test_util::test]
 fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
     let directory = tempfile::tempdir()?;
@@ -55,16 +55,16 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
         indoc::indoc! {"
             version: 1
             configs:
+              app:
+                languages: [en]
+                inputs: [shared.toml]
               preview:
                 languages: [en]
                 dry_run: true
-                inputs: [preview.toml, shared.toml]
-              app:
-                languages: [en]
-                inputs: [app.toml, shared.toml]
+                inputs: [preview.toml, shared.toml, explicit.toml]
         "},
     )?;
-    for catalog in ["preview.toml", "shared.toml", "app.toml"] {
+    for catalog in ["preview.toml", "shared.toml", "explicit.toml"] {
         std::fs::write(root.join(catalog), UNSORTED)?;
     }
     let format = |arguments: &[&str]| {
@@ -78,7 +78,7 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
         Ok(std::fs::read_to_string(root.join(catalog))? == UNSORTED)
     };
 
-    let result = format(&[])?;
+    let result = format(&["-i", "explicit.toml"])?;
     assert!(result.status.success());
     let stdout = String::from_utf8(result.stdout)?;
     assert!(
@@ -89,7 +89,7 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
     );
     assert!(is_unchanged("preview.toml")?);
     assert!(!is_unchanged("shared.toml")?);
-    assert!(!is_unchanged("app.toml")?);
+    assert!(!is_unchanged("explicit.toml")?);
 
     assert!(format(&["--dry-run=false"])?.status.success());
     assert!(!is_unchanged("preview.toml")?);

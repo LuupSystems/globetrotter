@@ -2,7 +2,8 @@
 
 use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
-use globetrotter::{config::Settings, progress::print_line};
+use globetrotter::config::{Settings, SettingsLayer};
+use globetrotter::progress::print_line;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -18,7 +19,7 @@ impl crate::Globetrotter {
     /// the top of the file in source order, followed by one blank line.
     /// Values are preserved and spacing between keys and sections is normalized.
     ///
-    /// Files selected only by dry-run sources are named instead of changed.
+    /// A file that only dry runs select is named instead of changed.
     ///
     /// # Errors
     ///
@@ -45,7 +46,7 @@ impl crate::Globetrotter {
             let settings = Settings::resolve(&config_file.config.settings, &overrides);
             selected.extend(files?.into_iter().map(|path| (path, settings.dry_run)));
         }
-        let dry_run = overrides.dry_run.unwrap_or(false);
+        let dry_run = Settings::resolve(&SettingsLayer::default(), &overrides).dry_run;
         selected.extend(
             self.options
                 .translations
