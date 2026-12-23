@@ -121,7 +121,8 @@ The optional fields add parts in front of every key the input's files define:
 
 With the input above, `[checkout.submit]` in `translations/shop/cart.toml` becomes
 `cart.app.checkout.submit`. Use the smallest namespace that keeps keys from colliding: a fixed
-`prefix` per application or package is usually enough.
+`prefix` per application or package is usually enough. The parts add up, so `prefix: cart` with
+`prepend_filename` on `cart.toml` gives `cart.cart.checkout.submit`; set only one of them.
 
 `exclude` drops files the glob would otherwise read. It takes one pattern or a list, and a pattern
 that matches nothing is not an error:

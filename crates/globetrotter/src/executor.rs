@@ -1338,6 +1338,31 @@ mod tests {
         assert_eq!(keys(&parsed), vec!["upload.message".to_string()]);
     }
 
+    /// A fixed prefix comes after the part taken from the file and before the key.
+    #[test_util::test]
+    fn prefix_follows_the_file_name_or_relative_path() {
+        let raw_translations = indoc::indoc! {r#"
+            [checkout]
+            en = "Check out"
+        "#};
+        let input = config::Input::new("shop/cart.toml").with_prefix("app");
+
+        for (input, want) in [
+            (
+                input.clone().with_prepend_filename(true),
+                "cart.app.checkout",
+            ),
+            (
+                input.with_prepend_relative_path(true),
+                "shop.cart.app.checkout",
+            ),
+        ] {
+            let file = source_file(input, "/base/shop/cart.toml", raw_translations);
+            let parsed = parse_source_file(&file, Some(Path::new("/base")), true);
+            assert_eq!(keys(&parsed), vec![want.to_string()]);
+        }
+    }
+
     /// A file that does not parse yields its error as a diagnostic instead of
     /// stopping the run, so every file's problems are reported at once.
     #[test_util::test]
