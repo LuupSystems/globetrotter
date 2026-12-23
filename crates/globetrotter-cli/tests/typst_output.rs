@@ -45,11 +45,24 @@ fn generates_typst_from_yaml_and_honors_dry_run() -> eyre::Result<()> {
         String::from_utf8_lossy(&result.stderr)
     );
     assert!(!root.join("generated").exists());
+    // Dry runs name each output relative to the config directory, as real runs do.
+    let output: std::path::PathBuf = ["..", "generated", "translations.typ"].iter().collect();
+    let stdout = String::from_utf8(result.stdout)?;
+    assert!(
+        stdout.contains(&format!("would write {}", output.display())),
+        "{stdout}"
+    );
+
     let result = run(&[])?;
     assert!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
+    );
+    let stdout = String::from_utf8(result.stdout)?;
+    assert!(
+        stdout.contains(&format!("wrote {}", output.display())),
+        "{stdout}"
     );
     let generated = std::fs::read_to_string(root.join("generated/translations.typ"))?;
     assert_eq!(

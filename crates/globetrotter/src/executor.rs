@@ -457,13 +457,11 @@ impl Executor {
 
     /// The path as it is logged: absolute, or relative to the common base
     /// directory of all configs.
-    pub(crate) fn display_path(&self, path: &Path, settings: &Settings) -> String {
+    fn display_path(&self, path: &Path, settings: &Settings) -> PathBuf {
         if settings.print_absolute_paths {
-            path.display().to_string()
+            path.to_path_buf()
         } else {
             relative_to(self.global_base_dir_for_display.as_deref(), path)
-                .display()
-                .to_string()
         }
     }
 
@@ -476,11 +474,12 @@ impl Executor {
         contents: &[u8],
         settings: &Settings,
     ) -> Result<String, IoError> {
+        let display_path = self.display_path(path, settings);
         if settings.dry_run {
-            return Ok(self.logger.dry_run_would_write(path).to_string());
+            return Ok(self.logger.dry_run_would_write(&display_path).to_string());
         }
         write_to_file(path, contents).await?;
-        Ok(format!("wrote {}", self.display_path(path, settings)))
+        Ok(format!("wrote {}", display_path.display()))
     }
 
     /// Reads one translation file and registers it for diagnostics.
