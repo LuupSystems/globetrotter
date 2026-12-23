@@ -151,31 +151,29 @@ fn escape_glob(dir: &Path) -> PathBuf {
         .collect()
 }
 
-/// Spells a path that starts with `\\?\C:` or `\\?\UNC\server\share` with `C:\` or
-/// `\\server\share\` instead.
+/// Spells the root of an absolute Windows path in the one form used for globbing.
 ///
-/// Canonical Windows paths have the `\\?\` form.
-/// `glob` finds nothing on a network share in that form, and an exclusion only
-/// removes a match that is spelled the same way.
-///
-/// The replacement ends in a separator because the `\\?\` form is rooted without one.
-/// Without the separator, `C:` is the current directory of the drive, and `glob`
-/// panics on a bare `\\server\share`.
-fn without_verbatim_prefix(path: &Path) -> PathBuf {
+/// Windows roots have two spellings, and an exclusion only removes a match that
+/// has the same one.
+/// Drives get the `\\?\C:\` form of canonical paths.
+/// Network shares get the `\\server\share\` form, because `glob` finds nothing
+/// below `\\?\UNC\`.
+/// The separator after the share matters, because `glob` panics without it.
+fn with_glob_root(path: PathBuf) -> PathBuf {
     let mut components = path.components();
     let Some(Component::Prefix(prefix)) = components.next() else {
-        return path.to_path_buf();
+        return path;
     };
     let root = match prefix.kind() {
-        Prefix::VerbatimDisk(letter) => format!(r"{}:\", char::from(letter)),
+        Prefix::Disk(letter) if path.has_root() => format!(r"\\?\{}:\", char::from(letter)),
         Prefix::VerbatimUNC(server, share) => {
             format!(r"\\{}\{}\", server.display(), share.display())
         }
-        _ => return path.to_path_buf(),
+        _ => return path,
     };
-    let mut ordinary = PathBuf::from(root);
-    ordinary.extend(components);
-    ordinary
+    let mut respelled = PathBuf::from(root);
+    respelled.extend(components);
+    respelled
 }
 
 /// Expands a path or glob pattern; the matches are what the file system
@@ -187,8 +185,7 @@ fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expand
         .into_owned();
     // Only the configured part is a glob, not the directory of the config file.
     let base_dir = base_dir.map(escape_glob);
-    let glob_pattern =
-        without_verbatim_prefix(&resolve_path(base_dir.as_deref(), path_or_glob_pattern));
+    let glob_pattern = with_glob_root(resolve_path(base_dir.as_deref(), path_or_glob_pattern));
     let options = glob::MatchOptions {
         case_sensitive: false,
         require_literal_separator: false,
@@ -1543,12 +1540,8 @@ mod tests {
             None,
             &mut diagnostics,
         )
-        .map(|resolved| -> eyre::Result<PathBuf> {
-            let (_input, path) = resolved?;
-            // On Windows the matches lack the prefix of the canonical directory.
-            Ok(path.canonicalize()?)
-        })
-        .collect::<eyre::Result<Vec<_>>>()?;
+        .map_ok(|(_input, path)| path)
+        .collect::<Result<Vec<_>, _>>()?;
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(resolved, vec![base.join("keep.toml")]);
@@ -1592,9 +1585,8 @@ mod tests {
         let on_share = format!(r"\\localhost\{}", on_drive.replacen(':', "$", 1));
         for directory in [on_drive, on_share].map(PathBuf::from) {
             let canonical = directory.canonicalize()?;
-            // An exclusion can use either spelling of the directory.
+            // Exclusions can use either spelling, and name a drive or share alone.
             for excluded in [&directory, &canonical] {
-                // The drive or share on its own has no separator after it.
                 let prefix: PathBuf = excluded.components().take(1).collect();
                 let exclude = [excluded.join("skip.toml"), prefix]
                     .map(|path| path.to_string_lossy().into_owned());
@@ -1606,9 +1598,12 @@ mod tests {
                     None,
                     &mut vec![],
                 )
-                .map_ok(|(_input, path)| path)
-                .collect::<Result<Vec<_>, _>>()?;
-                assert_eq!(resolved, vec![directory.join("keep.toml")]);
+                .map(|resolved| -> eyre::Result<PathBuf> {
+                    let (_input, path) = resolved?;
+                    Ok(path.canonicalize()?)
+                })
+                .collect::<eyre::Result<Vec<_>>>()?;
+                assert_eq!(resolved, vec![canonical.join("keep.toml")]);
             }
         }
         std::fs::remove_dir_all(root)?;
