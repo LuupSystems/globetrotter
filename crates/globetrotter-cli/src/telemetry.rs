@@ -55,8 +55,10 @@ impl std::str::FromStr for LogFormat {
 
 /// Installs the process-wide tracing subscriber.
 ///
-/// Returns the selected format and whether ANSI color is enabled. An invalid
-/// `RUST_LOG` filter is reported to stderr and falls back to `log_level`.
+/// Returns the selected format and whether ANSI color is enabled.
+/// A `RUST_LOG` filter replaces `log_level`.
+/// An empty one is ignored, and an invalid one is reported to stderr and
+/// ignored.
 ///
 /// # Errors
 ///
@@ -78,13 +80,13 @@ pub fn setup_logging(
         .with_default_directive(default_log_level.into())
         .parse(default_log_directive)?;
 
-    let env_filter_directive = std::env::var("RUST_LOG").ok();
+    // An empty value counts as unset, since it would otherwise disable all logs.
+    let env_filter_directive = std::env::var("RUST_LOG")
+        .ok()
+        .filter(|directive| !directive.is_empty());
     let env_filter = match env_filter_directive {
         Some(directive) => {
-            match tracing_subscriber::filter::EnvFilter::builder()
-                .with_env_var(directive)
-                .try_from_env()
-            {
+            match tracing_subscriber::filter::EnvFilter::builder().parse(directive) {
                 Ok(env_filter) => env_filter,
                 Err(err) => {
                     eprintln!("invalid log filter: {err}");
