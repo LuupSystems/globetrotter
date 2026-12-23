@@ -3,6 +3,7 @@
 use crate::options::{FormatOptions, SortOrder};
 use color_eyre::eyre::{self, ContextCompat, WrapErr};
 use globetrotter::config::{Settings, SettingsLayer};
+use globetrotter::error::Tally;
 use globetrotter::progress::print_line;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -23,15 +24,16 @@ impl crate::Globetrotter {
     ///
     /// # Errors
     ///
-    /// Returns an error if an input pattern cannot be resolved, if a translation
-    /// file cannot be read, parsed as TOML, or written back, or — in `--check`
-    /// mode — if any file is not already formatted.
+    /// Returns an error if an input pattern cannot be resolved, or matches nothing
+    /// with `--strict`; if a translation file cannot be read, parsed as TOML, or
+    /// written back; or — in `--check` mode — if any file is not already formatted.
     pub async fn format(self, options: &FormatOptions) -> eyre::Result<()> {
         let strict = self.options.strict.unwrap_or(false);
         let overrides = self.options.settings_layer();
 
         // Pair every selected file with the dry-run setting of its source.
         let mut selected = Vec::new();
+        let mut tally = Tally::default();
         for config_file in &self.configs {
             let mut diagnostics = Vec::new();
             let files = globetrotter::executor::resolve_input_files(
@@ -41,11 +43,13 @@ impl crate::Globetrotter {
             );
             // Emit the diagnostics collected before the first resolution error.
             for diagnostic in &diagnostics {
+                tally.record(diagnostic.severity);
                 self.diagnostic_printer.emit(diagnostic).await?;
             }
             let settings = Settings::resolve(&config_file.config.settings, &overrides);
             selected.extend(files?.into_iter().map(|path| (path, settings.dry_run)));
         }
+        tally.fail_on_errors()?;
         let dry_run = Settings::resolve(&SettingsLayer::default(), &overrides).dry_run;
         selected.extend(
             self.options

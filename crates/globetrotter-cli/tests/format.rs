@@ -96,6 +96,53 @@ fn config_dry_run_covers_the_files_of_its_entry() -> eyre::Result<()> {
     Ok(())
 }
 
+/// `--strict` reports the unmatched patterns of every entry, then fails before
+/// any file is rewritten.
+#[test_util::test]
+fn strict_fails_on_unmatched_patterns() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let catalog = directory.path().join("catalog.toml");
+    std::fs::write(&catalog, UNSORTED)?;
+    std::fs::write(
+        directory.path().join("globetrotter.yaml"),
+        indoc::indoc! {r#"
+            version: 1
+            configs:
+              first:
+                languages: [en]
+                inputs: [catalog.toml, absent-first.toml]
+                outputs:
+                  json: ["./first-{{language}}.json"]
+              second:
+                languages: [en]
+                inputs: [absent-second.toml]
+                outputs:
+                  json: ["./second-{{language}}.json"]
+        "#},
+    )?;
+    let format = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+            .current_dir(directory.path())
+            .args(["format", "--color", "never"])
+            .args(arguments)
+            .output()
+    };
+
+    let result = format(&["--strict"])?;
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr)?;
+    assert!(
+        stderr.contains("absent-first.toml") && stderr.contains("absent-second.toml"),
+        "{stderr}"
+    );
+    assert_eq!(std::fs::read_to_string(&catalog)?, UNSORTED);
+
+    // Without the flag, the same patterns are warnings.
+    assert!(format(&[])?.status.success());
+    assert_ne!(std::fs::read_to_string(&catalog)?, UNSORTED);
+    Ok(())
+}
+
 /// An invalid input pattern fails the run before any file is rewritten.
 #[test_util::test]
 fn invalid_input_pattern_fails_before_formatting() -> eyre::Result<()> {
