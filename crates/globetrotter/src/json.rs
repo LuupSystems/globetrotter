@@ -5,9 +5,8 @@ use crate::{
         settings::Settings,
         v1::{self as config},
     },
-    error::IoError,
-    executor, model,
-    progress::print_line,
+    executor::{self, Output},
+    model,
 };
 use colored::Colorize;
 use std::path::{Path, PathBuf};
@@ -16,10 +15,6 @@ use std::sync::Arc;
 /// An error produced while generating JSON translation output.
 #[derive(thiserror::Error, Debug)]
 pub enum JsonOutputError {
-    /// Writing the JSON output to disk failed.
-    #[error(transparent)]
-    Io(#[from] IoError),
-
     /// Serializing the translations to JSON failed.
     #[error(transparent)]
     Json(#[from] model::json::Error),
@@ -65,15 +60,28 @@ impl executor::Executor {
         Ok(path.into())
     }
 
-    /// Writes one language's JSON to every configured JSON output.
+    /// Generates one language's JSON for every configured JSON output.
     async fn generate_json_language<F>(
         &self,
         config_file: &config::ConfigFile<F>,
         translations: &model::Translations,
         settings: &Settings,
         language: model::Language,
-    ) -> Result<(), JsonOutputError> {
+    ) -> Result<Output, JsonOutputError> {
         let config = &config_file.config;
+
+        let paths = config
+            .outputs
+            .json
+            .iter()
+            .map(|output| {
+                let path = self.resolve_json_output_path(&output.path, language)?;
+                Ok(executor::resolve_path(
+                    config_file.config_dir.as_deref(),
+                    &path,
+                ))
+            })
+            .collect::<Result<_, JsonOutputError>>()?;
 
         // Serialize the language once for every output path and for sizing.
         let json = translations.translations_json(
@@ -84,44 +92,37 @@ impl executor::Executor {
                 .map(|engine| engine.as_ref().clone()),
             settings.strict,
         )?;
-        let json = Arc::new(serde_json::to_vec_pretty(&json).map_err(model::json::Error::from)?);
+        let json = serde_json::to_vec_pretty(&json).map_err(model::json::Error::from)?;
 
-        // Compression is CPU-bound and only informs the log line, so it runs
-        // off the async runtime while the files are written.
-        let gzip_task = tokio::task::spawn_blocking({
-            let json = Arc::clone(&json);
-            move || crate::gzip::gzipped_size(&*json)
-        });
+        // Compression is CPU-bound, so it runs off the async runtime.
+        let (json, num_bytes_gzip) = tokio::task::spawn_blocking(move || {
+            let num_bytes_gzip = crate::gzip::gzipped_size(json.as_slice()).unwrap_or(0);
+            (json, num_bytes_gzip)
+        })
+        .await?;
+        let size = if settings.dry_run {
+            format!(
+                "({}, {} gzipped)",
+                human_readable_bytes(json.len()),
+                human_readable_bytes(num_bytes_gzip).bold()
+            )
+            .bright_black()
+        } else {
+            format!(
+                "({}, {} gzipped)",
+                human_readable_bytes(json.len()),
+                human_readable_bytes(num_bytes_gzip).bold().magenta()
+            )
+            .normal()
+        };
 
-        let mut outcomes = Vec::with_capacity(config.outputs.json.len());
-        for output in &config.outputs.json {
-            let output_path = self.resolve_json_output_path(&output.path, language)?;
-            let output_path =
-                executor::resolve_path(config_file.config_dir.as_deref(), &output_path);
-            outcomes.push(self.write_output(&output_path, &json, settings).await?);
-        }
-
-        let num_bytes_gzip = gzip_task.await?.unwrap_or(0);
-        let prefix = self.logger.language_log_prefix(&config.name, language);
-        for outcome in outcomes {
-            let sizes = if settings.dry_run {
-                format!(
-                    "({}, {} gzipped)",
-                    human_readable_bytes(json.len()),
-                    human_readable_bytes(num_bytes_gzip).bold()
-                )
-                .bright_black()
-            } else {
-                format!(
-                    "({}, {} gzipped)",
-                    human_readable_bytes(json.len()),
-                    human_readable_bytes(num_bytes_gzip).bold().magenta()
-                )
-                .normal()
-            };
-            print_line(format_args!("{prefix} {outcome} {sizes}"))?;
-        }
-        Ok(())
+        Ok(Output {
+            name: language.to_string(),
+            log_prefix: self.logger.language_log_prefix(&config.name, language),
+            paths,
+            contents: json,
+            size: Some(size.to_string()),
+        })
     }
 
     pub(crate) async fn generate_json_outputs<F>(
@@ -129,15 +130,15 @@ impl executor::Executor {
         config_file: &config::ConfigFile<F>,
         translations: &Arc<model::Translations>,
         settings: &Settings,
-    ) -> Result<(), JsonOutputError> {
+        languages: &[model::Language],
+    ) -> Result<Vec<Output>, JsonOutputError> {
         if config_file.config.outputs.json.is_empty() {
-            return Ok(());
+            return Ok(vec![]);
         }
-        // Languages are independent, so their files are written concurrently.
-        futures::future::try_join_all(config_file.config.languages.iter().map(|language| {
-            self.generate_json_language(config_file, translations, settings, **language)
+        // Languages are independent, so they are generated concurrently.
+        futures::future::try_join_all(languages.iter().map(|language| {
+            self.generate_json_language(config_file, translations, settings, *language)
         }))
-        .await?;
-        Ok(())
+        .await
     }
 }

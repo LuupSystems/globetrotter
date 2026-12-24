@@ -152,6 +152,17 @@ pub enum Error {
     #[error(transparent)]
     Output(#[from] OutputError),
 
+    /// Two outputs would be written to the same file.
+    #[error("{path} is the output file of both {first} and {second}")]
+    SharedOutputFile {
+        /// The file both outputs resolve to.
+        path: PathBuf,
+        /// The language or target and the config of one output.
+        first: String,
+        /// The language or target and the config of the other output.
+        second: String,
+    },
+
     /// Parsing TOML translation input failed.
     #[error(transparent)]
     Toml(#[from] crate::model::toml::Error),
