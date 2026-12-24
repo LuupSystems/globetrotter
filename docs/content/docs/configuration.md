@@ -72,8 +72,9 @@ codes every key must provide, and the JSON files to write:
 languages: [en, de, fr]
 ```
 
-Each code fills the `{{language}}` placeholder of the JSON output paths. Without `languages`, every
-language that any key has is expected of all keys.
+Each code fills the `{{language}}` placeholder of the JSON output paths. Without `languages`,
+`globetrotter` warns, writes no JSON and leaves the Typst module without translations; `lint` then
+checks every key for each language that any key has.
 
 ## Templates and strictness
 
@@ -83,11 +84,12 @@ check_templates: true
 strict: true
 ```
 
-- **`engine`:** how placeholders are read; `handlebars` reads `{{name}}`. Without an engine, the
-  template checks are skipped.
-- **`check_templates`:** compiles every template while generating.
-- **`strict`:** turns warnings, such as a missing or empty translation, into errors that stop
-  generation.
+- **`engine`:** how placeholders are read; `handlebars` reads `{{name}}`. Without an engine, `lint`
+  skips the template checks.
+- **`check_templates`:** compiles every template while generating. On by default. It supports only
+  Handlebars, so set it to `false` for a catalog with arguments that has another engine or none.
+- **`strict`:** turns warnings, such as a missing translation, into errors that stop generation. On by
+  default. `globetrotter lint` follows only the `--strict` flag.
 
 The [CLI flags]({{< ref "cli.md" >}}) `--engine`, `--check` and `--strict` override these for one
 run.

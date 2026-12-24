@@ -67,7 +67,7 @@ The config:
 
 - **`languages`:** expects English, German and French for every key;
 - **`engine`, `check_templates`:** compile every template as Handlebars;
-- **`strict`:** turns warnings, such as a missing language, into errors;
+- **`strict`:** stops on a missing language, which is also the default;
 - **`prefix`:** puts `app.` in front of every key from this file;
 - **`outputs`:** writes one JSON file per language, and TypeScript and Rust bindings once.
 

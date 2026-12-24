@@ -47,8 +47,9 @@ Lies die Bedingungen, bevor du fortfährst.
 """
 ```
 
-The config's `languages` list defines the expected set. With `strict: true`, a missing or empty
-translation prevents generation. Without strict mode, the same condition is reported as a warning.
+The config's `languages` list defines the expected set. A missing translation stops generation.
+With `strict: false`, it is a warning instead, and the JSON and Typst outputs hold a placeholder text.
+An empty text is written as it is, and [`globetrotter lint`]({{< ref "linting.md" >}}) reports it.
 
 ## Template arguments
 

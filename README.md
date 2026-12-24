@@ -142,7 +142,7 @@ configs:
     engine: handlebars
     check_templates: true
 
-    # Turn warnings, such as a missing language, into errors.
+    # Turn warnings, such as a missing language, into errors; the default.
     strict: true
 
     # Catalogs as paths or globs; `prefix` puts a namespace before their keys.

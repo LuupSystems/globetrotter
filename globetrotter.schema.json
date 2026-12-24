@@ -50,7 +50,7 @@
       "additionalProperties": false,
       "properties": {
         "languages": {
-          "description": "The languages every key is expected to provide, and the JSON files to generate. Missing or empty means the union of languages found across all keys is expected instead.",
+          "description": "The languages every key is expected to provide, and the JSON files to generate. When missing or empty, generation writes no JSON, and lint expects the union of languages found across all keys.",
           "type": "array",
           "items": {
             "$ref": "#/definitions/language"
@@ -92,11 +92,11 @@
         },
         "strict": {
           "type": "boolean",
-          "description": "Promote lint warnings to errors, including the empty-languages, empty-inputs, and empty-outputs diagnostics."
+          "description": "Turn warnings while generating, such as a missing translation, into errors. Defaults to true. Lint follows only the --strict flag."
         },
         "check_templates": {
           "type": "boolean",
-          "description": "Validate that every template renders successfully."
+          "description": "Validate that every template compiles while generating. Defaults to true."
         },
         "dry_run": {
           "type": "boolean",
