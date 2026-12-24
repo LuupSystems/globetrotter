@@ -51,6 +51,18 @@ pub enum Target {
     /// C#, abbreviated `cs`.
     #[strum(to_string = "csharp", serialize = "cs")]
     Csharp,
+    /// Swift.
+    #[strum(to_string = "swift")]
+    Swift,
+    /// Dart.
+    #[strum(to_string = "dart")]
+    Dart,
+    /// C++.
+    #[strum(to_string = "cpp")]
+    Cpp,
+    /// Zig.
+    #[strum(to_string = "zig")]
+    Zig,
 }
 
 impl Target {
@@ -64,8 +76,14 @@ impl Target {
     pub(crate) fn namespace_option(self) -> Option<&'static str> {
         match self {
             Self::Golang | Self::Java | Self::Kotlin => Some("package"),
-            Self::Csharp => Some("namespace"),
-            Self::Typescript | Self::Rust | Self::Typst | Self::Python => None,
+            Self::Csharp | Self::Cpp => Some("namespace"),
+            Self::Typescript
+            | Self::Rust
+            | Self::Typst
+            | Self::Python
+            | Self::Swift
+            | Self::Dart
+            | Self::Zig => None,
         }
     }
 
@@ -80,6 +98,10 @@ impl Target {
             Self::Java => globetrotter_java::NAMING.function_name(key),
             Self::Kotlin => globetrotter_kotlin::NAMING.function_name(key),
             Self::Csharp => globetrotter_csharp::NAMING.function_name(key),
+            Self::Swift => globetrotter_swift::NAMING.function_name(key),
+            Self::Dart => globetrotter_dart::NAMING.function_name(key),
+            Self::Cpp => globetrotter_cpp::NAMING.function_name(key),
+            Self::Zig => globetrotter_zig::NAMING.function_name(key),
         }
     }
 }
@@ -125,6 +147,10 @@ impl config::Binding {
                 namespace,
                 class,
             )?),
+            Target::Swift => Ok(globetrotter_swift::generate(translations, class)?),
+            Target::Dart => Ok(globetrotter_dart::generate(translations)?),
+            Target::Cpp => Ok(globetrotter_cpp::generate(translations, namespace)?),
+            Target::Zig => Ok(globetrotter_zig::generate(translations)?),
         }
     }
 }

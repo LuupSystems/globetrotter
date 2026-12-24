@@ -42,6 +42,9 @@ impl Dialect {
             Self::Python => &[Target::Python],
             Self::Java | Self::Kotlin => &[Target::Java, Target::Kotlin],
             Self::CSharp => &[Target::Csharp],
+            Self::Swift => &[Target::Swift],
+            Self::Dart => &[Target::Dart],
+            Self::Zig => &[Target::Zig],
             _ => &[],
         }
     }

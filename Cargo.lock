@@ -1127,7 +1127,9 @@ dependencies = [
  "flate2",
  "futures",
  "glob",
+ "globetrotter-cpp",
  "globetrotter-csharp",
+ "globetrotter-dart",
  "globetrotter-golang",
  "globetrotter-java",
  "globetrotter-kotlin",
@@ -1135,8 +1137,10 @@ dependencies = [
  "globetrotter-model",
  "globetrotter-python",
  "globetrotter-rust",
+ "globetrotter-swift",
  "globetrotter-typescript",
  "globetrotter-typst",
+ "globetrotter-zig",
  "handlebars",
  "html-escape",
  "human_bytes",
@@ -1212,7 +1216,11 @@ dependencies = [
 name = "globetrotter-cpp"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1230,7 +1238,11 @@ dependencies = [
 name = "globetrotter-dart"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1368,7 +1380,11 @@ dependencies = [
 name = "globetrotter-swift"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1401,7 +1417,11 @@ dependencies = [
 name = "globetrotter-zig"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
