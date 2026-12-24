@@ -1,7 +1,7 @@
 ---
 title: Generated outputs
 weight: 4
-description: What the runtime JSON and the TypeScript and Rust bindings hold, how an application uses them, and whether to commit them.
+description: What the runtime JSON and the generated bindings hold, how an application uses them, and whether to commit them.
 ---
 
 # Generated outputs
@@ -73,6 +73,49 @@ pub fn render(json: &str, translation: &Translation<'_>) -> Result<String, Box<d
 compile. [`examples/example-rust`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-rust)
 generates both files in a `build.rs` instead, and registers each template with Handlebars once.
 
+## Go and Python
+
+These outputs are one function per key. It takes the key's arguments with their declared types and
+returns a message, which holds the full key and the arguments by their names in the templates:
+
+{{< tabs group="language" >}}
+{{< tab name="go" label="Go" >}}
+
+```go
+// AppAccountGreeting returns the message for "app.account.greeting".
+func AppAccountGreeting(name string) Message {
+	return Message{Key: "app.account.greeting", Arguments: map[string]any{"name": name}}
+}
+```
+
+{{< /tab >}}
+{{< tab name="python" label="Python" >}}
+
+```python
+def app_account_greeting(*, name: str) -> Message:
+    """Returns the message for `app.account.greeting`."""
+    return Message("app.account.greeting", {"name": name})
+```
+
+{{< /tab >}}
+{{< /tabs >}}
+
+To show a message, look its key up in the language's JSON and render the text with its arguments.
+A small application for each language does this and tests it:
+
+| Language | Output   | Example                                                                                                    |
+| -------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| Go       | `golang` | [`examples/example-golang`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang) |
+| Python   | `python` | [`examples/example-python`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python) |
+
+- **Names:** `user.sign-in` becomes `UserSignIn` in Go and `user_sign_in` in Python. A name that is
+  a keyword gets a trailing underscore, so an argument `type` is the parameter `type_` in Go. Keys
+  and arguments have to start with a letter and use only ASCII letters, digits, `_`, `-`, `.` and
+  spaces, and two of them that become the same name are an error.
+- **Argument order:** Python takes the arguments by name. Go takes them by position, sorted by name.
+- **Go package:** the package is named like the directory of the file. Name another one with
+  `golang: { path: ./translations.go, namespace: main }`.
+
 ## Commit or generate
 
 Both work:
@@ -83,8 +126,8 @@ Both work:
 - **Generate them during the build** when every build runs in an environment you control, such as
   a `build.rs` or a step before the compiler.
 
-Either way, never edit a generated file by hand: the next run overwrites it, and the TypeScript and
-Rust files say so in their first lines.
+Either way, never edit a generated file by hand: the next run overwrites it, and the bindings say so
+in their first lines.
 
 ## Preview without writing
 

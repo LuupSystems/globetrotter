@@ -20,7 +20,7 @@ The matrix varies only features whose combinations carry a risk of their own.
 
 - The library has 8 combinations and the CLI has 5.
 - A new language with a feature of its own adds a line to the exclusions and no combination.
-- A build with only some of the languages is not tested, so a mistake in a `cfg` gate shows up only for a consumer who selects such a set.
+- The languages that are features are tested all on or all off, so a mistake in the `cfg` gate of one shows up only for a consumer who selects some of them.
 
 ## References
 

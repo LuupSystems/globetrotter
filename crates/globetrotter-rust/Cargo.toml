@@ -40,7 +40,7 @@ syn = { version = "3", features = ["full"] }
 proc-macro2 = "1"
 quote = "1"
 prettyplease = "0.3"
-convert_case = "0.12.0"
+convert_case.workspace = true
 itertools.workspace = true
 
 [dev-dependencies]

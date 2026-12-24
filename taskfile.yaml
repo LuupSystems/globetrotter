@@ -4,6 +4,8 @@ version: "3"
 vars:
   ZIGBUILD_IMAGE: ghcr.io/rust-cross/cargo-zigbuild:latest
   GORELEASER_VERSION: "2.17.0"
+  # What the example tasks run; CI sets it to a binary that it builds once.
+  GLOBETROTTER: '{{.GLOBETROTTER | default "cargo run -q -p globetrotter-cli --"}}'
 
 tasks:
   default:
@@ -139,6 +141,8 @@ tasks:
       - rm -rf goreleaser-dist
       - task: clean:build
       # What the example tasks write.
+      - rm -rf examples/example-golang/translations
+      - rm -rf examples/example-python/generated examples/example-python/.venv
       - rm -rf examples/example-typst/generated
       - rm -rf examples/example-typescript/generated examples/example-typescript/node_modules
       - rm -rf docs/public docs/resources docs/.hugo_build.lock
@@ -229,6 +233,32 @@ tasks:
       - cargo nextest run -P default -p globetrotter-typst --run-ignored all {{.CLI_ARGS}}
       - task: example:typst
 
+  examples:
+    desc: "generate and test every example (requires the toolchains in mise.toml)"
+    cmds:
+      - task: example:golang
+      - task: example:python
+      - task: example:typescript
+      - task: example:typst
+
+  example:golang:
+    desc: "generate, vet, and test the Go example (requires go)"
+    dir: examples/example-golang
+    cmds:
+      - rm -rf translations
+      - "{{.GLOBETROTTER}} --color never"
+      - go vet ./...
+      - go test ./...
+
+  example:python:
+    desc: "generate, type-check, and test the Python example (requires uv)"
+    dir: examples/example-python
+    cmds:
+      - rm -rf generated
+      - "{{.GLOBETROTTER}} --color never"
+      - uv run --locked mypy
+      - uv run --locked test_i18n.py
+
   example:typescript:
     desc: "generate, lint, type-check, and test the TypeScript example (requires node)"
     dir: examples/example-typescript
@@ -236,8 +266,8 @@ tasks:
       - npm ci --no-fund --no-audit
       # A stale file must not pass for a generated one.
       - rm -rf generated
-      - cargo run -q -p globetrotter-cli -- --color never
-      - cargo run -q -p globetrotter-cli -- lint --color never
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
       - npm run check
       - npm test
 
@@ -245,8 +275,8 @@ tasks:
     desc: "generate, lint, and compile the Typst example (requires typst)"
     dir: examples/example-typst
     cmds:
-      - cargo run -q -p globetrotter-cli -- --config globetrotter.yaml --color never
-      - cargo run -q -p globetrotter-cli -- lint --config globetrotter.yaml --color never
+      - "{{.GLOBETROTTER}} --config globetrotter.yaml --color never"
+      - "{{.GLOBETROTTER}} lint --config globetrotter.yaml --color never"
       - typst compile --root ../.. invoice.typ generated/invoice.pdf
       - typst compile --root ../.. --input lang=de invoice.typ generated/invoice-de.pdf
 

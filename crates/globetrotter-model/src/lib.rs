@@ -12,6 +12,8 @@ pub mod json;
 pub mod language;
 /// Linting of translation files.
 pub mod lint;
+/// Names of the functions and parameters in generated bindings.
+pub mod naming;
 /// Analysis of template sources for linting.
 pub mod template;
 /// TOML parsing of translation files.

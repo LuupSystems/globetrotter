@@ -218,7 +218,7 @@ pub fn parse_input<F>(
     }
 }
 
-/// Parses a field that holds one path or glob pattern, or a sequence of them.
+/// Parses a field that holds one path, or a sequence of them.
 ///
 /// `field` names the field in the error message.
 ///
@@ -238,7 +238,7 @@ fn parse_patterns(
                 let text = pattern
                     .as_str()
                     .ok_or_else(|| ConfigError::UnexpectedType {
-                        message: format!("{field} entries must be paths or glob patterns"),
+                        message: format!("{field} entries must be paths"),
                         expected: vec![Kind::String],
                         found: pattern.kind(),
                         span: pattern.span().into(),
@@ -290,8 +290,8 @@ pub fn expect_mapping(value: &yaml_spanned::Spanned<Value>) -> Result<&Mapping, 
 /// Parses one target's section, a path or a list of paths, into a binding per
 /// path.
 ///
-/// TypeScript also takes a mapping that names the paths `type`, `interface` or
-/// `dts`.
+/// Go also takes a mapping with a `path` and a `namespace`, and TypeScript one
+/// that names the paths `type`, `interface` or `dts`.
 ///
 /// # Errors
 ///
@@ -301,18 +301,27 @@ fn parse_bindings(
     value: &yaml_spanned::Spanned<Value>,
 ) -> Result<Vec<Binding>, ConfigError> {
     let field = format!("`{target}` output");
+    let option = format!("`{target}` option");
+    let mut namespace = None;
     let paths = match (target, value.as_ref()) {
         (Target::Typescript, Value::Mapping(mapping)) => {
-            reject_unknown_keys(
-                "`typescript` option",
-                mapping,
-                &["type", "interface", "dts"],
-            )?;
+            reject_unknown_keys(&option, mapping, &["type", "interface", "dts"])?;
             mapping
                 .values()
                 .map(|paths| parse_patterns(paths, &field))
                 .flatten_ok()
                 .try_collect()?
+        }
+        (Target::Golang, Value::Mapping(mapping)) => {
+            reject_unknown_keys(&option, mapping, &["path", "namespace"])?;
+            let paths = mapping.get("path").ok_or_else(|| ConfigError::MissingKey {
+                key: "path".to_string(),
+                message: format!("missing path of the {field}"),
+                span: value.span().into(),
+            })?;
+            namespace =
+                parse_optional::<String>(mapping.get("namespace"))?.map(Spanned::into_inner);
+            parse_patterns(paths, &field)?
         }
         _ => parse_patterns(value, &field)?,
     };
@@ -321,6 +330,7 @@ fn parse_bindings(
         .map(|path| Binding {
             target,
             path: path.into_inner().into(),
+            namespace: namespace.clone(),
         })
         .collect())
 }
@@ -781,6 +791,8 @@ pub struct Binding {
     pub target: Target,
     /// The path of the generated file.
     pub path: PathBuf,
+    /// The package of a Go file, which defaults to the name of its directory.
+    pub namespace: Option<String>,
 }
 
 /// The set of outputs to generate for a single configuration.
@@ -812,6 +824,7 @@ impl Outputs {
         self.bindings.push(Binding {
             target,
             path: path.into(),
+            namespace: None,
         });
         self
     }

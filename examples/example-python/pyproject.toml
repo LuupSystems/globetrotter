@@ -1,0 +1,19 @@
+[project]
+name = "globetrotter-example"
+version = "0.0.0"
+requires-python = ">=3.10"
+dependencies = ["pystache>=0.6.8"]
+
+[dependency-groups]
+dev = ["mypy>=1"]
+
+[tool.uv]
+package = false
+
+[tool.mypy]
+strict = true
+files = ["*.py"]
+
+[[tool.mypy.overrides]]
+module = "pystache"
+ignore_missing_imports = true

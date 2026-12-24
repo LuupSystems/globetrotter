@@ -74,7 +74,8 @@ count. A key with no such literal in its config's roots is reported as potential
 scan does not prove that code runs.
 
 The variants of a configured Rust output count as uses of their keys, since deleting the key would
-break the code that names them. Generated files themselves do not keep keys alive.
+break the code that names them. The functions of the Go and Python outputs do not count yet, so the
+scan reports keys that are only used through them. Generated files themselves do not keep keys alive.
 
 When several configs read the same catalog section, one finding names every config it applies to.
 A key unused by one config may still be used by another, perhaps under another prefix, so check all

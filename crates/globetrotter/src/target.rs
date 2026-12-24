@@ -6,7 +6,7 @@ use crate::{
     executor::{self, Executor, Output},
     model,
 };
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 /// A language that bindings can be generated for.
 ///
@@ -24,8 +24,8 @@ use std::sync::Arc;
     strum::Display,
     strum::EnumString,
     strum::EnumIter,
-    strum::EnumMessage,
 )]
+#[cfg_attr(test, derive(strum::EnumMessage))]
 pub enum Target {
     /// TypeScript, abbreviated `ts`.
     #[strum(to_string = "typescript", serialize = "ts")]
@@ -36,6 +36,12 @@ pub enum Target {
     /// Typst.
     #[strum(to_string = "typst")]
     Typst,
+    /// Go, abbreviated `go`.
+    #[strum(to_string = "golang", serialize = "go")]
+    Golang,
+    /// Python, abbreviated `py`.
+    #[strum(to_string = "python", serialize = "py")]
+    Python,
 }
 
 impl Target {
@@ -43,31 +49,40 @@ impl Target {
     pub fn iter() -> <Self as strum::IntoEnumIterator>::Iterator {
         <Self as strum::IntoEnumIterator>::iter()
     }
+}
 
-    /// Generates the target's bindings for a validated catalog.
+impl config::Binding {
+    /// Generates the bindings for a validated catalog, to be written to `path`.
     fn generate(
-        self,
+        &self,
+        path: &Path,
         translations: &model::Translations,
         settings: &Settings,
         languages: &[model::Language],
     ) -> Result<String, BindingError> {
-        match self {
+        match self.target {
             #[cfg(feature = "typescript")]
-            Self::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
+            Target::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
                 translations,
             )?),
             #[cfg(not(feature = "typescript"))]
-            Self::Typescript => Err(BindingError::Disabled(self)),
+            Target::Typescript => Err(BindingError::Disabled(self.target)),
             #[cfg(feature = "rust")]
-            Self::Rust => Ok(globetrotter_rust::generate_translation_enum(translations)?),
+            Target::Rust => Ok(globetrotter_rust::generate_translation_enum(translations)?),
             #[cfg(not(feature = "rust"))]
-            Self::Rust => Err(BindingError::Disabled(self)),
-            Self::Typst => Ok(globetrotter_typst::generate_module(
+            Target::Rust => Err(BindingError::Disabled(self.target)),
+            Target::Typst => Ok(globetrotter_typst::generate_module(
                 translations,
                 settings.template_engine.as_ref().map(AsRef::as_ref),
                 languages,
                 settings.strict,
             )?),
+            Target::Golang => Ok(globetrotter_golang::generate(
+                translations,
+                path,
+                self.namespace.as_deref(),
+            )?),
+            Target::Python => Ok(globetrotter_python::generate(translations)?),
         }
     }
 }
@@ -90,6 +105,10 @@ pub enum BindingError {
     #[error(transparent)]
     Typst(#[from] globetrotter_typst::Error),
 
+    /// A name in the catalog or the config has no equivalent in the target.
+    #[error(transparent)]
+    Naming(#[from] model::naming::Error),
+
     /// The target's generator is not part of this build.
     #[error("this build of globetrotter lacks the `{0}` feature")]
     Disabled(Target),
@@ -111,12 +130,15 @@ impl Executor {
         let config = &config_file.config;
         let bindings = config.outputs.bindings.iter().map(|binding| async {
             let target = binding.target;
+            let path = executor::resolve_path(config_file.config_dir.as_deref(), &binding.path);
             // Generating is CPU-bound, so it runs off the async runtime.
             let code = tokio::task::spawn_blocking({
+                let binding = binding.clone();
+                let path = path.clone();
                 let translations = Arc::clone(translations);
                 let settings = settings.clone();
                 let languages = languages.to_vec();
-                move || target.generate(&translations, &settings, &languages)
+                move || binding.generate(&path, &translations, &settings, &languages)
             })
             .await
             .map_err(BindingError::from)
@@ -126,10 +148,7 @@ impl Executor {
             Ok(Output {
                 name: target.to_string(),
                 log_prefix: self.logger.target_log_prefix(&config.name, target),
-                paths: vec![executor::resolve_path(
-                    config_file.config_dir.as_deref(),
-                    &binding.path,
-                )],
+                paths: vec![path],
                 contents: code.into_bytes(),
                 size: None,
             })

@@ -61,10 +61,35 @@ jobs:
       - name: Typst tests and example
         run: task test:typst
 
-  typescript:
-    name: typescript example
+  cli:
+    name: cli for the examples
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo build -p globetrotter-cli
+      - uses: actions/upload-artifact@v7
+        with:
+          name: globetrotter
+          path: target/debug/globetrotter
+          retention-days: 1
+
+  example:
+    name: ${{ matrix.example }} example
+    needs: cli
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { example: golang, tools: go }
+          - { example: python, tools: uv }
+          - { example: typescript, tools: node }
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -72,13 +97,16 @@ jobs:
           install: false
           cache: true
           env: false
-      - run: mise install task node
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - run: mise install task ${{ matrix.tools }}
+      - uses: actions/download-artifact@v8
         with:
-          cache-on-failure: true
-      - name: TypeScript example
-        run: task example:typescript
+          name: globetrotter
+          path: ${{ runner.temp }}
+      # Artifacts lose the executable bit.
+      - run: chmod +x "$RUNNER_TEMP/globetrotter"
+      - run: task example:${{ matrix.example }}
+        env:
+          GLOBETROTTER: ${{ runner.temp }}/globetrotter
 
   publish:
     name: publish (dry-run)

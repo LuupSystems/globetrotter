@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../globetrotter.schema.json
+version: 1
+config:
+  languages: [en, de, fr]
+  engine: handlebars
+  inputs: [./translations.toml]
+  outputs:
+    json: ./generated/translations_{{language}}.json
+    python: ./generated/translations.py

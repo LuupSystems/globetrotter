@@ -156,6 +156,10 @@ outputs:
 
   # A Typst module for the Typst runtime package.
   typst: ./generated/translations.typ
+
+  # A Go file and a Python module with one function per key.
+  golang: ./translations/translations.go
+  python: ./generated/translations.py
 ```
 
 Every output needs a file of its own. A JSON path without `{{language}}`, its only placeholder, works

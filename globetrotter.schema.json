@@ -287,6 +287,22 @@
         "typst": {
           "description": "A Typst module with the translations and their argument types, for a Typst rendering runtime.",
           "$ref": "#/definitions/paths"
+        },
+        "golang": {
+          "description": "A Go file with one function per key.",
+          "$ref": "#/definitions/namespacedOutputs"
+        },
+        "go": {
+          "description": "Alias for `golang`.",
+          "$ref": "#/definitions/namespacedOutputs"
+        },
+        "python": {
+          "description": "A Python module with one function per key.",
+          "$ref": "#/definitions/paths"
+        },
+        "py": {
+          "description": "Alias for `python`.",
+          "$ref": "#/definitions/paths"
         }
       }
     },
@@ -295,13 +311,13 @@
       "oneOf": [
         {
           "type": "string",
-          "description": "A path or glob pattern, resolved relative to this configuration file."
+          "description": "A path, resolved relative to this configuration file."
         },
         {
           "type": "array",
           "items": {
             "type": "string",
-            "description": "A path or glob pattern, resolved relative to this configuration file."
+            "description": "A path, resolved relative to this configuration file."
           }
         }
       ]
@@ -324,7 +340,7 @@
       "oneOf": [
         {
           "type": "string",
-          "description": "A path or glob pattern, resolved relative to this configuration file."
+          "description": "A path, resolved relative to this configuration file."
         },
         {
           "type": "object",
@@ -335,7 +351,7 @@
           "properties": {
             "path": {
               "type": "string",
-              "description": "A path or glob pattern, resolved relative to this configuration file."
+              "description": "A path, resolved relative to this configuration file."
             },
             "style": {
               "description": "The layout of the generated JSON.",
@@ -347,6 +363,29 @@
                   "description": "A flat `translations` map keyed by fully qualified translation key."
                 }
               ]
+            }
+          }
+        }
+      ]
+    },
+    "namespacedOutputs": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/paths"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/paths"
+            },
+            "namespace": {
+              "type": "string",
+              "description": "The package of the Go file. Defaults to the name of its directory."
             }
           }
         }
