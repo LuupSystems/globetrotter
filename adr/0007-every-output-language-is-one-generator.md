@@ -33,5 +33,6 @@ A config holds its bindings as one list of targets and paths, and a target is a 
 ## References
 
 - `crates/globetrotter/src/target.rs`
+- `crates/globetrotter-model/src/naming.rs`
 - `Binding` and `parse_bindings` in `crates/globetrotter/src/config/v1/mod.rs`
 - `crates/globetrotter/Cargo.toml` and `crates/globetrotter-cli/Cargo.toml`, `[features]`

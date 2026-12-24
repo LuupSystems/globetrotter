@@ -411,7 +411,7 @@ mod tests {
     fn key(name: &str, arguments: &[(&str, ArgumentType)]) -> DefinedKey {
         DefinedKey {
             key: name.to_owned(),
-            generated_identifiers: Vec::new(),
+            generated_names: std::collections::BTreeSet::new(),
             file_id: 7,
             span: 1..2,
             allow: BTreeSet::new(),

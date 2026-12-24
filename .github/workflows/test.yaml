@@ -76,7 +76,6 @@ jobs:
         with:
           name: globetrotter
           path: target/debug/globetrotter
-          retention-days: 1
 
   example:
     name: ${{ matrix.example }} example

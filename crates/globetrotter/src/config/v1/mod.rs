@@ -287,15 +287,18 @@ pub fn expect_mapping(value: &yaml_spanned::Spanned<Value>) -> Result<&Mapping, 
         })
 }
 
-/// Parses one target's section, a path or a list of paths, into a binding per
-/// path.
+/// Parses one target's section into a binding per path.
 ///
-/// Go also takes a mapping with a `path` and a `namespace`, and TypeScript one
-/// that names the paths `type`, `interface` or `dts`.
+/// The section is a path or a list of paths.
+/// For a language with packages or namespaces, it is a mapping that also names
+/// the one of the generated file.
+/// TypeScript also takes a mapping that names the paths `type`, `interface` or
+/// `dts`.
 ///
 /// # Errors
 ///
-/// Returns an error if the section has another shape or an unknown key.
+/// Returns an error if the section has another shape, an unknown key or a missing
+/// one.
 fn parse_bindings(
     target: Target,
     value: &yaml_spanned::Spanned<Value>,
@@ -303,25 +306,34 @@ fn parse_bindings(
     let field = format!("`{target}` output");
     let option = format!("`{target}` option");
     let mut namespace = None;
-    let paths = match (target, value.as_ref()) {
-        (Target::Typescript, Value::Mapping(mapping)) => {
+    let paths = match (value.as_ref(), target.namespace_option()) {
+        (Value::Mapping(mapping), Some(namespace_option)) => {
+            reject_unknown_keys(&option, mapping, &["path", namespace_option])?;
+            let required = |key: &str| {
+                mapping.get(key).ok_or_else(|| ConfigError::MissingKey {
+                    key: key.to_string(),
+                    message: format!("the {field} needs a `{key}`"),
+                    span: value.span().into(),
+                })
+            };
+            namespace = Some(parse::<String>(required(namespace_option)?)?.into_inner());
+            parse_patterns(required("path")?, &field)?
+        }
+        (other, Some(namespace_option)) => {
+            return Err(ConfigError::UnexpectedType {
+                message: format!("the {field} needs a `path` and a `{namespace_option}`"),
+                expected: vec![Kind::Mapping],
+                found: other.kind(),
+                span: value.span().into(),
+            });
+        }
+        (Value::Mapping(mapping), None) if target == Target::Typescript => {
             reject_unknown_keys(&option, mapping, &["type", "interface", "dts"])?;
             mapping
                 .values()
                 .map(|paths| parse_patterns(paths, &field))
                 .flatten_ok()
                 .try_collect()?
-        }
-        (Target::Golang, Value::Mapping(mapping)) => {
-            reject_unknown_keys(&option, mapping, &["path", "namespace"])?;
-            let paths = mapping.get("path").ok_or_else(|| ConfigError::MissingKey {
-                key: "path".to_string(),
-                message: format!("missing path of the {field}"),
-                span: value.span().into(),
-            })?;
-            namespace =
-                parse_optional::<String>(mapping.get("namespace"))?.map(Spanned::into_inner);
-            parse_patterns(paths, &field)?
         }
         _ => parse_patterns(value, &field)?,
     };
@@ -791,7 +803,7 @@ pub struct Binding {
     pub target: Target,
     /// The path of the generated file.
     pub path: PathBuf,
-    /// The package of a Go file, which defaults to the name of its directory.
+    /// The package or namespace of the generated file, for a language that has them.
     pub namespace: Option<String>,
 }
 

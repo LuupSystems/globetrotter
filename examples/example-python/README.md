@@ -1,20 +1,15 @@
 ### Globetrotter Python example
 
-This example translates with the functions that the `python` output generates and renders templates
-with [pystache](https://github.com/PennyDreadfulMTG/pystache), whose `{{name}}` placeholders are the
-same as in Handlebars.
+This example calls the functions that the `python` output generates and renders the texts with
+[Jinja](https://jinja.palletsprojects.com/).
 
-- `globetrotter.yaml` generates one JSON file per language and `generated/translations.py` from
-  `translations.toml`.
-- `i18n.py` loads a language's JSON and renders a generated message.
-- `test_i18n.py` renders every language, and holds calls that must stay errors for
-  [mypy](https://mypy-lang.org/).
-
-From the repository root, with [Task](https://taskfile.dev), Rust and
-[uv](https://docs.astral.sh/uv/):
+With `globetrotter` and [uv](https://docs.astral.sh/uv/) installed:
 
 ```bash
-task example:python
+globetrotter
+uv run mypy
+uv run test_i18n.py
+uv run main.py
 ```
 
-Then run it from this directory with `uv run main.py`.
+In this repository, `task example:python` does the same with the checked-out `globetrotter`.

@@ -6,6 +6,9 @@ use itertools::Itertools as _;
 
 pub use convert_case::Case;
 
+/// The characters that separate the words of a key or an argument.
+const SEPARATORS: [char; 6] = [' ', '_', '-', '.', ':', '/'];
+
 /// How the bindings of one language name their functions and parameters.
 ///
 /// A name that is a keyword or taken gets a trailing underscore.
@@ -25,16 +28,15 @@ pub struct Naming {
 
 /// The function generated for one translation key.
 ///
-/// The key and the argument names consist of ASCII letters, digits, spaces, `_`,
-/// `-` and `.`, so they need no escaping in a string literal or a comment of any
-/// language.
+/// The key and the argument names consist of ASCII letters, digits, spaces and
+/// `_-.:/`, so they need no escaping in a string literal of any language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Function<'a> {
     /// The translation key.
     pub key: &'a str,
     /// The name of the function.
     pub name: String,
-    /// One parameter per argument of the key.
+    /// One parameter per argument of the key, sorted by the names of the arguments.
     pub parameters: Vec<Parameter<'a>>,
 }
 
@@ -54,7 +56,7 @@ pub struct Parameter<'a> {
 pub enum Error {
     /// A key has no function name.
     #[error(
-        "key `{key}` cannot name a function: start it with a letter and use only ASCII letters, digits, `_`, `-`, `.` and spaces"
+        "key `{key}` cannot name a function: start it with a letter and use only ASCII letters, digits, spaces and `_-.:/`"
     )]
     InvalidKey {
         /// The translation key.
@@ -62,7 +64,7 @@ pub enum Error {
     },
     /// An argument has no parameter name.
     #[error(
-        "argument `{argument}` of key `{key}` cannot name a parameter: start it with a letter and use only ASCII letters, digits, `_`, `-`, `.` and spaces"
+        "argument `{argument}` of key `{key}` cannot name a parameter: start it with a letter and use only ASCII letters, digits, spaces and `_-.:/`"
     )]
     InvalidArgument {
         /// The translation key that declares the argument.
@@ -91,12 +93,12 @@ pub enum Error {
         /// The names of the arguments.
         arguments: Vec<String>,
     },
-    /// The namespace of the generated file is not an identifier.
+    /// The package or namespace of the generated file is not a name.
     #[error(
-        "`{namespace}` cannot be the namespace of the bindings, set `namespace` to another one"
+        "`{namespace}` cannot name a package or namespace: use an identifier that is no keyword"
     )]
     InvalidNamespace {
-        /// The configured or derived namespace.
+        /// The configured package or namespace.
         namespace: String,
     },
 }
@@ -124,11 +126,9 @@ impl Naming {
                 let key = key.as_ref().as_str();
                 Ok(Function {
                     key,
-                    name: self
-                        .name(key, self.function_case, self.taken_functions)
-                        .ok_or_else(|| Error::InvalidKey {
-                            key: key.to_string(),
-                        })?,
+                    name: self.function_name(key).ok_or_else(|| Error::InvalidKey {
+                        key: key.to_string(),
+                    })?,
                     parameters: self.parameters(key, &translation.arguments)?,
                 })
             })
@@ -144,13 +144,22 @@ impl Naming {
         Ok(functions)
     }
 
+    /// The name of the function for a key, or `None` if the key does not form one.
+    #[must_use]
+    pub fn function_name(&self, key: &str) -> Option<String> {
+        self.name(key, self.function_case, self.taken_functions)
+    }
+
     fn parameters<'a>(
         &self,
         key: &str,
         arguments: &'a crate::Arguments,
     ) -> Result<Vec<Parameter<'a>>, Error> {
+        // A call that passes its arguments by position must not change its meaning
+        // when a catalog lists them in another order.
         let parameters: Vec<_> = arguments
             .iter()
+            .sorted_by_key(|(argument, _)| *argument)
             .map(|(argument, argument_type)| {
                 Ok(Parameter {
                     argument,
@@ -178,10 +187,9 @@ impl Naming {
 
     /// The name for a key or an argument, or `None` if it does not form one.
     fn name(&self, source: &str, case: Case<'_>, taken: &[&str]) -> Option<String> {
-        let is_allowed = |character: char| {
-            character.is_ascii_alphanumeric() || matches!(character, ' ' | '_' | '-' | '.')
-        };
-        let mut name = convert(source, case);
+        let is_allowed =
+            |character: char| character.is_ascii_alphanumeric() || SEPARATORS.contains(&character);
+        let mut name = source.replace(SEPARATORS, "_").to_case(case);
         if !source.chars().all(is_allowed)
             || !name.starts_with(|first: char| first.is_ascii_alphabetic())
         {
@@ -192,30 +200,34 @@ impl Naming {
         }
         Some(name)
     }
-}
 
-/// Converts a key or an argument to `case`, with `.` and `-` separating words.
-#[must_use]
-pub fn convert(name: &str, case: Case<'_>) -> String {
-    name.replace(' ', "").replace(['-', '.'], "_").to_case(case)
-}
-
-/// Checks that `namespace` is an identifier of ASCII letters, digits and `_`.
-///
-/// # Errors
-///
-/// Returns [`Error::InvalidNamespace`] if it is not.
-pub fn check_namespace(namespace: &str) -> Result<(), Error> {
-    let is_allowed = |character: char| character.is_ascii_alphanumeric() || character == '_';
-    if namespace.chars().all(is_allowed)
-        && namespace.starts_with(|first: char| first.is_ascii_alphabetic())
-    {
-        Ok(())
-    } else {
-        Err(Error::InvalidNamespace {
-            namespace: namespace.to_string(),
-        })
+    /// Checks that the generated file can be in `namespace`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidNamespace`] if it is a keyword or not an identifier.
+    pub fn check_namespace(&self, namespace: &str) -> Result<(), Error> {
+        let is_allowed = |character: char| character.is_ascii_alphanumeric() || character == '_';
+        if namespace.chars().all(is_allowed)
+            && namespace.starts_with(|first: char| !first.is_ascii_digit())
+            && !self.keywords.contains(&namespace)
+        {
+            Ok(())
+        } else {
+            Err(Error::InvalidNamespace {
+                namespace: namespace.to_string(),
+            })
+        }
     }
+}
+
+/// The variant of the generated Rust enum for a key, such as
+/// `TranslationGreeting` for `translation.greeting`.
+#[must_use]
+pub fn rust_variant(key: &str) -> String {
+    key.replace(' ', "")
+        .replace(['-', '.'], "_")
+        .to_case(Case::UpperCamel)
 }
 
 #[cfg(test)]
@@ -237,17 +249,17 @@ mod tests {
         Ok(Translations::from_str(toml, 0, true, &mut vec![])?)
     }
 
-    /// Reserved names get an underscore, and the original names are kept for
-    /// rendering.
+    /// Reserved names get an underscore, the original names are kept for rendering,
+    /// and the parameters do not follow the order of the catalog.
     #[test_util::test]
     fn names_functions_and_parameters() -> eyre::Result<()> {
         let catalog = catalog(indoc::indoc! {r#"
             [message]
             en = "Hello"
 
-            [shopping-cart.item_count]
+            ["shopping-cart:log in"]
             en = "{{type}} {{itemCount}}"
-            arguments = { type = "string", itemCount = "integer" }
+            arguments = ["type", "itemCount"]
         "#})?;
         let functions = NAMING.functions(&catalog)?;
         let names: Vec<_> = functions
@@ -263,8 +275,8 @@ mod tests {
             want: vec![
                 ("message", "Message_", vec![]),
                 (
-                    "shopping-cart.item_count",
-                    "ShoppingCartItemCount",
+                    "shopping-cart:log in",
+                    "ShoppingCartLogIn",
                     vec![("itemCount", "item_count"), ("type", "type_")]
                 ),
             ]
@@ -316,5 +328,16 @@ mod tests {
             assert_eq!(NAMING.functions(&catalog(toml)?), Err(want), "{toml}");
         }
         Ok(())
+    }
+
+    #[test_util::test]
+    fn checks_the_namespace() {
+        assert_eq!(NAMING.check_namespace("_catalog2"), Ok(()));
+        for namespace in ["", "type", "my-app", "2d", "a.b"] {
+            let invalid = Error::InvalidNamespace {
+                namespace: namespace.to_string(),
+            };
+            assert_eq!(NAMING.check_namespace(namespace), Err(invalid));
+        }
     }
 }

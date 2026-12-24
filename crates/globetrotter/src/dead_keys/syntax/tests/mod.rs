@@ -1,6 +1,7 @@
 //! Regression tests distinguish runtime references from non-runtime source text.
 
 use super::*;
+use crate::target::Target;
 
 mod calls;
 mod lexical;
@@ -428,10 +429,54 @@ fn source_fixtures_keep_runtime_references_and_exclude_comments() {
             assert!(dynamic.dynamic.is_empty(), "{name}");
         }
         if name == "app.rs" {
-            assert!(references.identifiers.contains("AppVariant"));
+            assert!(references.names.contains(&GeneratedName {
+                target: Target::Rust,
+                name: "AppVariant".to_owned(),
+            }));
             assert!(references.literals.contains("app.literal"));
         }
     }
+}
+
+/// A call of a generated function counts however it is written, but only for the
+/// bindings of its own language.
+#[test_util::test]
+fn collects_the_called_functions() {
+    for (file, source, target, name) in [
+        (
+            "main.go",
+            "package main\nfunc main() { show(translations.InboxTitle()) }\n",
+            Target::Golang,
+            "InboxTitle",
+        ),
+        (
+            "main.py",
+            "show(translations.inbox_title())\n",
+            Target::Python,
+            "inbox_title",
+        ),
+        (
+            "main.py",
+            "message = inbox_title()\n",
+            Target::Python,
+            "inbox_title",
+        ),
+    ] {
+        let names = scan(Path::new(file), source, &[])?.names;
+        let called = GeneratedName {
+            target,
+            name: name.to_owned(),
+        };
+        assert!(names.contains(&called), "{source}: {names:?}");
+        assert!(names.iter().all(|name| name.target == target), "{names:?}");
+    }
+
+    // JavaScript has no generated functions.
+    assert!(
+        scan(Path::new("main.js"), "inbox_title();", &[])?
+            .names
+            .is_empty()
+    );
 }
 
 #[test_util::test]

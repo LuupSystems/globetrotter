@@ -13,6 +13,7 @@ mod source;
 mod syntax;
 
 use crate::config::usages::{DynamicUsages, UsageConfig};
+use crate::target::Target;
 use codespan_reporting::diagnostic::{Diagnostic, Label};
 use globetrotter_model::{
     Arguments,
@@ -25,15 +26,24 @@ use std::path::{Path, PathBuf};
 /// Oversized source files fail the scan instead of producing incomplete usage results.
 const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
+/// A name that code in one language uses for a key.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GeneratedName {
+    /// The language.
+    pub target: Target,
+    /// The variant or function in the generated bindings.
+    pub name: String,
+}
+
 /// A translation key as defined in a translation file.
 #[derive(Clone)]
 pub struct DefinedKey {
     /// The fully-resolved dotted key.
     pub key: String,
-    /// Identifiers emitted by this config's typed output targets.
+    /// The names of the key in this config's bindings.
     ///
     /// These are distinct from literal key spellings even when the text is equal.
-    pub generated_identifiers: Vec<String>,
+    pub generated_names: BTreeSet<GeneratedName>,
     /// The source file the key was defined in.
     pub file_id: FileId,
     /// The span of the key within its source file.
@@ -157,13 +167,10 @@ pub(crate) fn scan_config(
         return Ok(UsageScan::default());
     };
     let key_names: BTreeSet<&str> = keys.iter().map(|key| key.key.as_str()).collect();
-    let generated: BTreeSet<&str> = keys
-        .iter()
-        .flat_map(|key| key.generated_identifiers.iter().map(String::as_str))
-        .collect();
+    let generated: BTreeSet<_> = keys.iter().flat_map(|key| &key.generated_names).collect();
 
     let mut literals = BTreeSet::new();
-    let mut identifiers = BTreeSet::new();
+    let mut names = BTreeSet::new();
     let mut prefixes = BTreeSet::new();
     let mut dynamic = Vec::new();
     let mut calls = Vec::new();
@@ -193,11 +200,11 @@ pub(crate) fn scan_config(
                 .into_iter()
                 .filter(|literal| key_names.contains(literal.as_str())),
         );
-        identifiers.extend(
+        names.extend(
             references
-                .identifiers
+                .names
                 .into_iter()
-                .filter(|identifier| generated.contains(identifier.as_str())),
+                .filter(|name| generated.contains(name)),
         );
         if usages.dynamic != DynamicUsages::Deny {
             prefixes.extend(
@@ -239,10 +246,7 @@ pub(crate) fn scan_config(
         .iter()
         .filter(|key| {
             let referenced = literals.contains(&key.key)
-                || key
-                    .generated_identifiers
-                    .iter()
-                    .any(|form| identifiers.contains(form))
+                || !key.generated_names.is_disjoint(&names)
                 || prefixes.iter().any(|prefix| key.key.starts_with(prefix));
             !referenced && !is_allowed(&key.allow, LintCode::UnusedKey)
         })
@@ -312,7 +316,7 @@ mod tests {
 
         let key = DefinedKey {
             key: "upload.title".to_string(),
-            generated_identifiers: Vec::new(),
+            generated_names: BTreeSet::new(),
             file_id: 0,
             span: 0..0,
             allow: BTreeSet::new(),
@@ -331,7 +335,7 @@ mod tests {
     fn defined_key(key: &str) -> DefinedKey {
         DefinedKey {
             key: key.to_string(),
-            generated_identifiers: Vec::new(),
+            generated_names: BTreeSet::new(),
             file_id: 0,
             span: 0..0,
             allow: BTreeSet::new(),

@@ -1,8 +1,6 @@
-"""Prints messages from a generated catalog."""
+"""Prints a message from a generated catalog."""
 
 from generated import translations
-from i18n import Translator
+from i18n import load, render
 
-t = Translator("en")
-print(t(translations.inbox_title()))
-print(t(translations.inbox_greeting(name="Ada", count=3)))
+print(render(load("en"), translations.inbox_greeting(name="Ada", count=3)))

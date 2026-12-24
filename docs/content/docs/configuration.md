@@ -140,7 +140,7 @@ inputs:
 
 ## Outputs
 
-Each output takes one path or a list of paths:
+Each output takes one path or a list of paths, and Go also the package of the file:
 
 ```yaml
 outputs:
@@ -158,7 +158,9 @@ outputs:
   typst: ./generated/translations.typ
 
   # A Go file and a Python module with one function per key.
-  golang: ./translations/translations.go
+  golang:
+    path: ./translations/translations.go
+    package: translations
   python: ./generated/translations.py
 ```
 

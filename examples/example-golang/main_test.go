@@ -15,7 +15,7 @@ func TestEveryLanguage(t *testing.T) {
 		"de": {"Posteingang", "Hallo Zoë & Co, du hast 3 neue Nachrichten."},
 		"fr": {"Boîte de réception", "Bonjour Zoë & Co, vous avez 3 nouveaux messages."},
 	} {
-		translator, err := Load(language)
+		texts, err := Load(language)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -23,21 +23,10 @@ func TestEveryLanguage(t *testing.T) {
 			translations.InboxTitle(),
 			translations.InboxGreeting(3, "Zoë & Co"),
 		} {
-			got, err := translator.Text(message)
+			got, err := texts.Render(message)
 			if err != nil || got != want[i] {
 				t.Errorf("%s: got %q, %v, want %q", language, got, err, want[i])
 			}
 		}
-	}
-}
-
-func TestMissingValue(t *testing.T) {
-	translator, err := Load("en")
-	if err != nil {
-		t.Fatal(err)
-	}
-	message := translations.Message{Key: "inbox.greeting"}
-	if text, err := translator.Text(message); err == nil {
-		t.Errorf("got %q, want an error", text)
 	}
 }

@@ -351,7 +351,7 @@ mod tests {
     }
 
     /// Every target takes a path or a list of paths, under its name or its short
-    /// form, and TypeScript and Go also a mapping.
+    /// form, Go a mapping with its package, and TypeScript also a mapping.
     /// Every path counts, also when an output appears under two names.
     #[test_util::test]
     fn parses_bindings() -> eyre::Result<()> {
@@ -371,7 +371,7 @@ mod tests {
                   type: [./out/a.ts, ./out/b.ts]
                   dts: ./out/c.ts
                 typst: [./out/a.typ, ./out/b.typ]
-                go: { path: ./out/translations.go, namespace: main }
+                go: { path: ./out/translations.go, package: main }
         "};
         let mut diagnostics = vec![];
         let configs = super::from_str(raw, std::path::Path::new("."), (), None, &mut diagnostics)?;

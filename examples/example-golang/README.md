@@ -1,20 +1,14 @@
 ### Globetrotter Go example
 
-This example translates with the functions that the `golang` output generates and renders templates
-with [mustache](https://github.com/cbroglie/mustache), whose `{{name}}` placeholders are the same as
-in Handlebars.
+This example calls the functions that the `golang` output generates and renders the texts with Go's
+[text/template](https://pkg.go.dev/text/template).
 
-- `globetrotter.yaml` generates one JSON file per language and `translations/translations.go` from
-  `translations.toml`.
-- `i18n.go` embeds the JSON files and renders a generated message in one language.
-- `main_test.go` renders every language, and stops compiling if a function takes other arguments.
-
-The functions take their arguments by position, sorted by name.
-
-From the repository root, with [Task](https://taskfile.dev), Rust and Go 1.24 or newer:
+With `globetrotter` and Go 1.24 or newer installed:
 
 ```bash
-task example:golang
+globetrotter
+go test
+go run .
 ```
 
-Then run it from this directory with `go run .`.
+In this repository, `task example:golang` does the same with the checked-out `globetrotter`.

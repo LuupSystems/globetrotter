@@ -2,9 +2,15 @@
 version: 1
 config:
   languages: [en, de, fr]
-  engine: handlebars
+  engine: golang
+  # `globetrotter` can only check Handlebars templates.
+  check_templates: false
   inputs: [./translations.toml]
   outputs:
     json: ./translations/{{language}}.json
-    # The package is named after the directory.
-    golang: ./translations/translations.go
+    golang:
+      path: ./translations/translations.go
+      package: translations
+  # Lets `globetrotter lint` report potentially unused keys.
+  usages:
+    roots: [.]

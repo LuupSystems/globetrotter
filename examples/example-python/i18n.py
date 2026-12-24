@@ -3,22 +3,26 @@
 import json
 from pathlib import Path
 
-import pystache
+import jinja2
 
 from generated.translations import Message
 
+Texts = dict[str, dict[str, str]]
 
-class Translator:
-    """The texts of one language."""
+# A missing value must not leave a gap in a text.
+environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
 
-    def __init__(self, language: str) -> None:
-        file = Path(__file__).parent / "generated" / f"translations_{language}.json"
-        self.texts = json.loads(file.read_text(encoding="utf-8"))["translations"]
-        # The texts are not HTML, and a missing value must not leave a gap.
-        self.renderer = pystache.Renderer(escape=str, missing_tags="strict")
 
-    def __call__(self, message: Message) -> str:
-        text = self.texts[message.key]
-        if "literal" in text:
-            return str(text["literal"])
-        return str(self.renderer.render(text["template"], message.arguments))
+def load(language: str) -> Texts:
+    """Reads the generated texts of a language."""
+    file = Path(__file__).parent / "generated" / f"translations_{language}.json"
+    texts: Texts = json.loads(file.read_text(encoding="utf-8"))["translations"]
+    return texts
+
+
+def render(texts: Texts, message: Message) -> str:
+    """Returns the text of a message."""
+    text = texts[message.key]
+    if "literal" in text:
+        return text["literal"]
+    return environment.from_string(text["template"]).render(message.arguments)

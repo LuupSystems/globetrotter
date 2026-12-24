@@ -290,11 +290,11 @@
         },
         "golang": {
           "description": "A Go file with one function per key.",
-          "$ref": "#/definitions/namespacedOutputs"
+          "$ref": "#/definitions/packageOutputs"
         },
         "go": {
           "description": "Alias for `golang`.",
-          "$ref": "#/definitions/namespacedOutputs"
+          "$ref": "#/definitions/packageOutputs"
         },
         "python": {
           "description": "A Python module with one function per key.",
@@ -368,28 +368,22 @@
         }
       ]
     },
-    "namespacedOutputs": {
-      "oneOf": [
-        {
+    "packageOutputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "package"
+      ],
+      "properties": {
+        "path": {
           "$ref": "#/definitions/paths"
         },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "path"
-          ],
-          "properties": {
-            "path": {
-              "$ref": "#/definitions/paths"
-            },
-            "namespace": {
-              "type": "string",
-              "description": "The package of the Go file. Defaults to the name of its directory."
-            }
-          }
+        "package": {
+          "type": "string",
+          "description": "The package that the generated file belongs to."
         }
-      ]
+      }
     },
     "typescriptOutputs": {
       "oneOf": [

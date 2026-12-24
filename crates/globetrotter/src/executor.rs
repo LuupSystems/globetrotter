@@ -10,6 +10,7 @@ use crate::{
         settings::{Settings, SettingsLayer},
         v1::{self as config, PathOrGlobPattern},
     },
+    dead_keys::GeneratedName,
     error::{Error, FailedWithErrors, IoError, OutputError, Tally},
     model,
     progress::{Logger, display_path, print_line},
@@ -959,7 +960,7 @@ impl Executor {
                 .iter()
                 .map(|(key, translation)| crate::dead_keys::DefinedKey {
                     key: key.as_ref().clone(),
-                    generated_identifiers: target_identifiers(&config_file.config, key.as_ref()),
+                    generated_names: generated_names(&config_file.config, key.as_ref()),
                     file_id: translation.file_id,
                     span: key.span.clone(),
                     allow: translation.allow.clone(),
@@ -1234,24 +1235,17 @@ impl UsageDiagnostics {
     }
 }
 
-/// The generated identifiers for `key` across the config's typed output targets.
-#[cfg(feature = "rust")]
-fn target_identifiers(config: &config::Config, key: &str) -> Vec<String> {
-    let mut identifiers = Vec::new();
-    if config
-        .outputs
-        .bindings
-        .iter()
-        .any(|binding| binding.target == crate::target::Target::Rust)
-    {
-        identifiers.push(globetrotter_rust::key_to_rust_enum_variant(key));
-    }
-    identifiers
-}
-
-#[cfg(not(feature = "rust"))]
-fn target_identifiers(_config: &config::Config, _key: &str) -> Vec<String> {
-    Vec::new()
+/// The names of `key` in the config's bindings, each with its language.
+fn generated_names(config: &config::Config, key: &str) -> BTreeSet<GeneratedName> {
+    let bindings = config.outputs.bindings.iter();
+    bindings
+        .filter_map(|binding| {
+            Some(GeneratedName {
+                target: binding.target,
+                name: binding.target.generated_name(key)?,
+            })
+        })
+        .collect()
 }
 
 fn insert_output_file(files: &mut BTreeSet<PathBuf>, base: Option<&Path>, path: &Path) {

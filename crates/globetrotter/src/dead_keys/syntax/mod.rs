@@ -1,5 +1,6 @@
 //! Syntax-aware scanning includes scripts and expressions embedded in web templates.
 
+use super::GeneratedName;
 use super::source::{CallReference, Dialect, DynamicReference, References};
 use literals::{constructs_string, first_interpolation, literal, literal_prefix};
 use web::visit_template;
@@ -232,11 +233,18 @@ fn visit(
         references.literals.insert(value);
         return Ok(());
     }
-    if dialect == Dialect::Rust
-        && matches!(node.kind(), "identifier" | "struct_expression")
-        && let Some(identifier) = rust_identifier(node, source)?
-    {
-        references.identifiers.insert(identifier);
+    if let Some(target) = dialect.target() {
+        // Rust code names a variant, and other languages call a function.
+        let name = match dialect {
+            Dialect::Rust if matches!(node.kind(), "identifier" | "struct_expression") => {
+                rust_identifier(node, source)?
+            }
+            Dialect::Rust => None,
+            _ => callee(node, source, dialect)?.map(|callee| last_member(&callee).to_owned()),
+        };
+        references
+            .names
+            .extend(name.map(|name| GeneratedName { target, name }));
     }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
@@ -259,12 +267,8 @@ fn rust_identifier(node: Node<'_>, source: &str) -> io::Result<Option<String>> {
     }
 }
 
-fn translation_argument<'a>(
-    node: Node<'a>,
-    source: &str,
-    dialect: Dialect,
-    functions: &[String],
-) -> io::Result<Option<Node<'a>>> {
+/// Returns the function that a call names, such as `i18n.t`.
+fn callee(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<String>> {
     if !matches!(
         node.kind(),
         "call_expression"
@@ -300,11 +304,24 @@ fn translation_argument<'a>(
         callee = format!("{}.{callee}", text(object, source)?);
     }
     let callee: String = callee.chars().filter(|c| !c.is_whitespace()).collect();
-    let callee = callee.replace("?.", ".");
+    Ok(Some(callee.replace("?.", ".")))
+}
+
+fn last_member(callee: &str) -> &str {
+    callee.rsplit(['.', ':']).next().unwrap_or(callee)
+}
+
+fn translation_argument<'a>(
+    node: Node<'a>,
+    source: &str,
+    dialect: Dialect,
+    functions: &[String],
+) -> io::Result<Option<Node<'a>>> {
+    let Some(callee) = callee(node, source, dialect)? else {
+        return Ok(None);
+    };
     if !functions.iter().any(|function| {
-        function == &callee
-            || (!function.contains('.')
-                && callee.rsplit(['.', ':']).next() == Some(function.as_str()))
+        function == &callee || (!function.contains('.') && last_member(&callee) == function)
     }) {
         return Ok(None);
     }

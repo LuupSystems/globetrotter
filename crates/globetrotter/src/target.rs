@@ -6,7 +6,7 @@ use crate::{
     executor::{self, Executor, Output},
     model,
 };
-use std::{path::Path, sync::Arc};
+use std::sync::Arc;
 
 /// A language that bindings can be generated for.
 ///
@@ -49,17 +49,37 @@ impl Target {
     pub fn iter() -> <Self as strum::IntoEnumIterator>::Iterator {
         <Self as strum::IntoEnumIterator>::iter()
     }
+
+    /// The config option for the package or namespace of the generated file, if the
+    /// language has them.
+    pub(crate) fn namespace_option(self) -> Option<&'static str> {
+        match self {
+            Self::Golang => Some("package"),
+            Self::Typescript | Self::Rust | Self::Typst | Self::Python => None,
+        }
+    }
+
+    /// The name that code uses for `key` in the target's bindings, or `None` if it
+    /// uses the key itself.
+    pub(crate) fn generated_name(self, key: &str) -> Option<String> {
+        match self {
+            Self::Typescript | Self::Typst => None,
+            Self::Rust => Some(model::naming::rust_variant(key)),
+            Self::Golang => globetrotter_golang::NAMING.function_name(key),
+            Self::Python => globetrotter_python::NAMING.function_name(key),
+        }
+    }
 }
 
 impl config::Binding {
-    /// Generates the bindings for a validated catalog, to be written to `path`.
+    /// Generates the bindings for a validated catalog.
     fn generate(
         &self,
-        path: &Path,
         translations: &model::Translations,
         settings: &Settings,
         languages: &[model::Language],
     ) -> Result<String, BindingError> {
+        let namespace = self.namespace.as_deref().unwrap_or_default();
         match self.target {
             #[cfg(feature = "typescript")]
             Target::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
@@ -77,11 +97,7 @@ impl config::Binding {
                 languages,
                 settings.strict,
             )?),
-            Target::Golang => Ok(globetrotter_golang::generate(
-                translations,
-                path,
-                self.namespace.as_deref(),
-            )?),
+            Target::Golang => Ok(globetrotter_golang::generate(translations, namespace)?),
             Target::Python => Ok(globetrotter_python::generate(translations)?),
         }
     }
@@ -130,15 +146,13 @@ impl Executor {
         let config = &config_file.config;
         let bindings = config.outputs.bindings.iter().map(|binding| async {
             let target = binding.target;
-            let path = executor::resolve_path(config_file.config_dir.as_deref(), &binding.path);
             // Generating is CPU-bound, so it runs off the async runtime.
             let code = tokio::task::spawn_blocking({
                 let binding = binding.clone();
-                let path = path.clone();
                 let translations = Arc::clone(translations);
                 let settings = settings.clone();
                 let languages = languages.to_vec();
-                move || binding.generate(&path, &translations, &settings, &languages)
+                move || binding.generate(&translations, &settings, &languages)
             })
             .await
             .map_err(BindingError::from)
@@ -148,7 +162,10 @@ impl Executor {
             Ok(Output {
                 name: target.to_string(),
                 log_prefix: self.logger.target_log_prefix(&config.name, target),
-                paths: vec![path],
+                paths: vec![executor::resolve_path(
+                    config_file.config_dir.as_deref(),
+                    &binding.path,
+                )],
                 contents: code.into_bytes(),
                 size: None,
             })

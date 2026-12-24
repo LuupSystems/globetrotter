@@ -9,18 +9,13 @@ import (
 )
 
 func main() {
-	translator, err := Load("en")
+	texts, err := Load("en")
 	if err != nil {
 		log.Fatal(err)
 	}
-	for _, message := range []translations.Message{
-		translations.InboxTitle(),
-		translations.InboxGreeting(3, "Ada"),
-	} {
-		text, err := translator.Text(message)
-		if err != nil {
-			log.Fatal(err)
-		}
-		fmt.Println(text)
+	greeting, err := texts.Render(translations.InboxGreeting(3, "Ada"))
+	if err != nil {
+		log.Fatal(err)
 	}
+	fmt.Println(greeting)
 }

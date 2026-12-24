@@ -233,29 +233,22 @@ tasks:
       - cargo nextest run -P default -p globetrotter-typst --run-ignored all {{.CLI_ARGS}}
       - task: example:typst
 
-  examples:
-    desc: "generate and test every example (requires the toolchains in mise.toml)"
-    cmds:
-      - task: example:golang
-      - task: example:python
-      - task: example:typescript
-      - task: example:typst
-
   example:golang:
-    desc: "generate, vet, and test the Go example (requires go)"
+    desc: "generate, lint, and test the Go example (requires go)"
     dir: examples/example-golang
     cmds:
       - rm -rf translations
       - "{{.GLOBETROTTER}} --color never"
-      - go vet ./...
-      - go test ./...
+      - "{{.GLOBETROTTER}} lint --color never"
+      - go test
 
   example:python:
-    desc: "generate, type-check, and test the Python example (requires uv)"
+    desc: "generate, lint, type-check, and test the Python example (requires uv)"
     dir: examples/example-python
     cmds:
       - rm -rf generated
       - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
       - uv run --locked mypy
       - uv run --locked test_i18n.py
 

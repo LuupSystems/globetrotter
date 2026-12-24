@@ -1,5 +1,7 @@
 //! Source parsing separates references from catalog matching and per-config policy.
 
+use super::GeneratedName;
+use crate::target::Target;
 use globetrotter_model::diagnostics::Span;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -32,6 +34,16 @@ pub(super) enum Dialect {
 }
 
 impl Dialect {
+    /// The bindings that code in this language uses.
+    pub(super) fn target(self) -> Option<Target> {
+        match self {
+            Self::Rust => Some(Target::Rust),
+            Self::Go => Some(Target::Golang),
+            Self::Python => Some(Target::Python),
+            _ => None,
+        }
+    }
+
     pub(super) fn for_path(path: &Path) -> Option<Self> {
         Some(
             match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
@@ -65,7 +77,8 @@ impl Dialect {
 #[derive(Default)]
 pub(super) struct References {
     pub literals: BTreeSet<String>,
-    pub identifiers: BTreeSet<String>,
+    /// Names that generated bindings could have given to keys.
+    pub names: BTreeSet<GeneratedName>,
     pub dynamic: Vec<DynamicReference>,
     /// Recognized translation calls whose key argument is a string literal.
     pub calls: Vec<CallReference>,
@@ -134,20 +147,32 @@ pub(super) fn scan(
     }
     #[cfg(not(feature = "tree-sitter"))]
     {
-        let _ = (path, functions);
-        Ok(scan_text(content))
+        let _ = functions;
+        Ok(scan_text(path, content))
     }
 }
 
 #[cfg(not(feature = "tree-sitter"))]
-fn scan_text(content: &str) -> References {
+fn scan_text(path: &Path, content: &str) -> References {
     let literals: BTreeSet<String> = content
         .split(|c| !super::is_key_char(c))
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect();
+    let names = Dialect::for_path(path)
+        .and_then(Dialect::target)
+        .into_iter()
+        .flat_map(|target| {
+            content
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .map(move |name| GeneratedName {
+                    target,
+                    name: name.to_owned(),
+                })
+        })
+        .collect();
     let mut references = References {
-        identifiers: literals.clone(),
+        names,
         literals,
         dynamic: Vec::new(),
         calls: Vec::new(),

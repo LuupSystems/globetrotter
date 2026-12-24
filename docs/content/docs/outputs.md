@@ -82,7 +82,6 @@ returns a message, which holds the full key and the arguments by their names in 
 {{< tab name="go" label="Go" >}}
 
 ```go
-// AppAccountGreeting returns the message for "app.account.greeting".
 func AppAccountGreeting(name string) Message {
 	return Message{Key: "app.account.greeting", Arguments: map[string]any{"name": name}}
 }
@@ -93,7 +92,6 @@ func AppAccountGreeting(name string) Message {
 
 ```python
 def app_account_greeting(*, name: str) -> Message:
-    """Returns the message for `app.account.greeting`."""
     return Message("app.account.greeting", {"name": name})
 ```
 
@@ -101,20 +99,21 @@ def app_account_greeting(*, name: str) -> Message:
 {{< /tabs >}}
 
 To show a message, look its key up in the language's JSON and render the text with its arguments.
-A small application for each language does this and tests it:
+The example of each language does this with a template library that is common there:
 
-| Language | Output   | Example                                                                                                    |
-| -------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| Go       | `golang` | [`examples/example-golang`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang) |
-| Python   | `python` | [`examples/example-python`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python) |
+| Example                                                                                        | Output   | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`    |
+| ---------------------------------------------------------------------------------------------- | -------- | ----------------------- | ------------------- | --------- | --------- | -------- |
+| [Go](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang)            | `golang` | `string`                | `int64`             | `float64` | `bool`    | `any`    |
+| [Python](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python)        | `python` | `str`                   | `int`               | `float`   | `bool`    | `object` |
 
-- **Names:** `user.sign-in` becomes `UserSignIn` in Go and `user_sign_in` in Python. A name that is
-  a keyword gets a trailing underscore, so an argument `type` is the parameter `type_` in Go. Keys
-  and arguments have to start with a letter and use only ASCII letters, digits, `_`, `-`, `.` and
-  spaces, and two of them that become the same name are an error.
+- **Names:** `user.sign-in` becomes `UserSignIn` in Go and `user_sign_in` in Python. A keyword gets
+  a trailing underscore, so an argument `type` is the parameter `type_` in Go. Keys and arguments
+  have to start with a letter and use only ASCII letters, digits, spaces and `_-.:/`, and two of
+  them that become the same name are an error.
 - **Argument order:** Python takes the arguments by name. Go takes them by position, sorted by name.
-- **Go package:** the package is named like the directory of the file. Name another one with
-  `golang: { path: ./translations.go, namespace: main }`.
+- **Packages:** Go needs the `package` of the file, as in
+  `golang: { path: ./translations/translations.go, package: translations }`. Every file declares the
+  type `Message`, so give each one a package of its own.
 
 ## Commit or generate
 
