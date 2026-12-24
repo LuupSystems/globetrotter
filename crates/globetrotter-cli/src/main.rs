@@ -155,7 +155,7 @@ impl Globetrotter {
         if self.configs.is_empty() {
             let names = globetrotter::config::config_file_names().collect::<Vec<_>>();
             eyre::bail!(
-                "found no config to generate from; add one to {} in the current directory, or pass --config <FILE>",
+                "found no config to generate from; add a `config` to {} in the current directory, or pass --config <FILE>",
                 names.join(" or ")
             );
         }

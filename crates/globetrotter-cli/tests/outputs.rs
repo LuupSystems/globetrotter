@@ -255,6 +255,8 @@ fn generating_from_nothing_is_an_error() -> eyre::Result<()> {
 
     let result = run(&["-i", "catalog.toml"])?;
     assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr)?;
+    assert!(stderr.contains("unexpected argument '-i'"), "{stderr}");
 
     let result = generate(
         directory.path(),
