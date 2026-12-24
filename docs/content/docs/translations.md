@@ -24,6 +24,9 @@ de = "Willkommen zurück"
 defines `account.greeting` before any input prefix is applied. In the config of [Getting started]({{< ref "getting-started.md" >}}),
 `prefix: app` makes the generated key `app.account.greeting`.
 
+Define each key once: two definitions of the same full key in one build, prefix included, are an
+error, whether they are in one file or in two.
+
 Keep keys about meaning rather than English wording. `navigation.sign_out` survives a copy edit;
 `navigation.click_here` does not describe why the text exists.
 

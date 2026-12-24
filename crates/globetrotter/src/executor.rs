@@ -9,7 +9,7 @@ use crate::{
         settings::{Settings, SettingsLayer},
         v1::{self as config, PathOrGlobPattern},
     },
-    error::{self, Error, FailedWithErrors, IoError, OutputError, Tally},
+    error::{Error, FailedWithErrors, IoError, OutputError, Tally},
     model,
     progress::{Logger, display_path},
 };
@@ -17,7 +17,7 @@ use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
 use futures::future::{Future, TryFutureExt};
 use futures::stream::{self, StreamExt, TryStreamExt};
 use globetrotter_model::{
-    diagnostics::{DiagnosticExt, FileId, Spanned, ToDiagnostics},
+    diagnostics::{DiagnosticExt, FileId, Spanned, ToDiagnostics, duplicate_key},
     lint::{AllowEntry, LintOptions},
     validation::ValidationOptions,
 };
@@ -370,38 +370,30 @@ fn combine_translations(
     diagnostics: &mut Vec<Diagnostic<FileId>>,
 ) -> model::Translations {
     // Detect cross-file duplicates before map insertion can hide an occurrence.
-    let duplicate_keys = files
+    let duplicates = files
         .iter()
         .flat_map(|file| file.translations.0.keys())
         .duplicates();
 
-    for duplicate_key in duplicate_keys {
-        let occurrences = files
-            .iter()
-            .flat_map(|file| {
-                file.translations
-                    .0
-                    .keys()
-                    .filter(|key| key == &duplicate_key)
-                    .map(|key| (key.span.clone(), file.file_id))
-            })
-            .collect();
-
-        let diagnostic = error::DuplicateKeyError {
-            key: duplicate_key.as_ref().clone(),
-            occurrences,
-        };
-
-        diagnostics.extend(diagnostic.to_diagnostics(true));
+    for duplicate in duplicates {
+        let definitions = files.iter().flat_map(|file| {
+            file.translations
+                .0
+                .keys()
+                .filter(|key| key == &duplicate)
+                .map(|key| Spanned::new(key.span.clone(), file.file_id))
+        });
+        diagnostics.push(duplicate_key(duplicate, definitions));
     }
 
     // Merge only after diagnostics capture the source occurrences.
-    model::Translations(
-        files
-            .into_iter()
-            .flat_map(|file| file.translations.0.into_iter())
-            .collect(),
-    )
+    // The first definition stays whole, so its key still names its place in its
+    // file.
+    let mut merged = model::Translations::default();
+    for (key, translation) in files.into_iter().flat_map(|file| file.translations) {
+        merged.0.entry(key).or_insert(translation);
+    }
+    merged
 }
 
 /// Assembles one configuration's catalog from its parsed input files.
@@ -1294,7 +1286,7 @@ pub fn resolve_input_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use color_eyre::eyre;
+    use color_eyre::eyre::{self, OptionExt as _};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn temp_dir(prefix: &str) -> eyre::Result<PathBuf> {
@@ -1464,8 +1456,13 @@ mod tests {
             .map(|label| label.file_id)
             .collect();
         assert_eq!(labelled_files, vec![1, 2]);
-        // The merged catalog keeps the later definition, like a map insert.
+        // The merged catalog keeps the first definition with its own location.
         assert_eq!(combined.len(), 2);
+        let (_, shared) = combined
+            .iter()
+            .find(|(key, _)| key.as_ref() == "shared")
+            .ok_or_eyre("`shared` was merged")?;
+        assert_eq!(shared.file_id, 1);
     }
 
     /// Exclusion patterns remove matched files without producing diagnostics,

@@ -2,10 +2,10 @@
 
 use crate::{
     ArgumentType, Language, Translation,
-    diagnostics::{DiagnosticExt, FileId, Span, Spanned},
+    diagnostics::{DiagnosticExt, FileId, Span, Spanned, duplicate_key},
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, map::Entry};
 
 /// Errors that can occur while parsing translations from TOML.
 #[derive(thiserror::Error, Debug)]
@@ -371,9 +371,18 @@ impl Flattener<'_> {
 
                 // Parse translation fields attached directly to this table.
                 if let Some(translation) = parse_translation(table, self.file_id, &allow)? {
-                    self.out
-                        .0
-                        .insert(Spanned::new(span, key.to_owned()), translation);
+                    // TOML allows one dotted key twice, as `["a.b"]` and `[a.b]`
+                    // or as two `[[a]]` tables.
+                    match self.out.0.entry(Spanned::new(span, key.to_owned())) {
+                        Entry::Vacant(entry) => {
+                            entry.insert(translation);
+                        }
+                        Entry::Occupied(entry) => {
+                            let definitions = [entry.key().span.clone(), span.into()]
+                                .map(|span| Spanned::new(span, self.file_id));
+                            self.diagnostics.push(duplicate_key(key, definitions));
+                        }
+                    }
                 }
 
                 // Descend into any remaining nested translation tables.
@@ -432,9 +441,10 @@ impl Flattener<'_> {
 impl crate::Translations {
     /// Constructs translations from a parsed TOML value.
     ///
-    /// Recoverable top-level type mismatches are appended to `diagnostics`.
-    /// `strict` controls whether those diagnostics are warnings or errors;
-    /// existing diagnostics are retained.
+    /// Recoverable top-level type mismatches are appended to `diagnostics`, as
+    /// warnings or, with `strict`, as errors.
+    /// A key that is defined twice is always appended as an error.
+    /// Existing diagnostics are retained.
     ///
     /// # Errors
     ///
@@ -464,9 +474,8 @@ impl crate::Translations {
 
     /// Parses translations from a raw TOML string.
     ///
-    /// Recoverable structural issues are appended to `diagnostics`. `strict`
-    /// controls whether they are warnings or errors; existing diagnostics are
-    /// retained.
+    /// Recoverable issues are appended to `diagnostics` as in
+    /// [`Self::from_value`].
     ///
     /// # Errors
     ///
@@ -487,6 +496,7 @@ impl crate::Translations {
 #[cfg(test)]
 mod tests {
     use super::Error;
+    use codespan_reporting::diagnostic::Severity;
 
     fn parse(raw: &str) -> Result<crate::Translations, Error> {
         let mut diagnostics = vec![];
@@ -618,6 +628,62 @@ mod tests {
             matches!(result, Err(Error::InvalidAllowEntry { .. })),
             "{result:?}"
         );
+    }
+
+    /// A key defined twice in one file is an error that points at both
+    /// definitions, whichever way TOML lets it be written twice.
+    #[test_util::test]
+    fn reports_keys_defined_twice() -> Result<(), Error> {
+        for raw in [
+            indoc::indoc! {r#"
+                [["a.b"]]
+                en = "First"
+
+                [["a.b"]]
+                en = "Second"
+            "#},
+            indoc::indoc! {r#"
+                ["a.b"]
+                en = "First"
+
+                [a.b]
+                en = "Second"
+            "#},
+        ] {
+            let mut diagnostics = vec![];
+            crate::Translations::from_str(raw, 0, false, &mut diagnostics)?;
+
+            assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+            let diagnostic = &diagnostics[0];
+            assert_eq!(diagnostic.severity, Severity::Error);
+            assert_eq!(diagnostic.message, "duplicate key `a.b`");
+            let mut definitions: Vec<_> = diagnostic
+                .labels
+                .iter()
+                .map(|label| raw[label.range.clone()].trim())
+                .collect();
+            definitions.sort_unstable_by_key(|definition| raw.find(definition));
+            let tables: Vec<_> = raw.split("\n\n").map(str::trim).collect();
+            assert_eq!(definitions, tables);
+        }
+        Ok(())
+    }
+
+    /// Two tables with the same name may still define different keys.
+    #[test_util::test]
+    fn accepts_different_keys_in_repeated_tables() -> Result<(), Error> {
+        let mut diagnostics = vec![];
+        let raw = indoc::indoc! {r#"
+            [[page]]
+            title.en = "Home"
+
+            [[page]]
+            footer.en = "Contact"
+        "#};
+        let translations = crate::Translations::from_str(raw, 0, false, &mut diagnostics)?;
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(translations.len(), 2);
+        Ok(())
     }
 
     /// A typed `arguments` table accepts every supported type name.
