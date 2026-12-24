@@ -20,7 +20,6 @@ class TextsTest {
         }
     }
 
-    /** The compiler rejects any other arguments. */
     @Test
     fun declaresTheArgumentTypes() {
         Translations::class.java.getMethod("inboxGreeting", Long::class.java, String::class.java)

@@ -11,4 +11,5 @@ gradle test
 gradle -q run
 ```
 
-In this repository, `task example:kotlin` does the same with the checked-out `globetrotter`.
+In this repository, `task example:kotlin` generates and tests it with the checked-out
+`globetrotter`.

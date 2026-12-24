@@ -11,4 +11,5 @@ dotnet run --project tests
 dotnet run
 ```
 
-In this repository, `task example:csharp` does the same with the checked-out `globetrotter`.
+In this repository, `task example:csharp` generates and tests it with the checked-out
+`globetrotter`.

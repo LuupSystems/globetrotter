@@ -233,18 +233,20 @@ fn visit(
         references.literals.insert(value);
         return Ok(());
     }
-    if let Some(target) = dialect.target() {
-        // Rust code names a variant, and other languages call a function.
-        let name = match dialect {
-            Dialect::Rust if matches!(node.kind(), "identifier" | "struct_expression") => {
-                rust_identifier(node, source)?
-            }
-            Dialect::Rust => None,
-            _ => callee(node, source, dialect)?.map(|callee| last_member(&callee).to_owned()),
-        };
-        references
-            .names
-            .extend(name.map(|name| GeneratedName { target, name }));
+    // Rust code names a variant, and other languages call a function.
+    let name = match dialect {
+        Dialect::Rust if matches!(node.kind(), "identifier" | "struct_expression") => {
+            rust_identifier(node, source)?
+        }
+        Dialect::Rust => None,
+        _ => callee(node, source, dialect)?.map(|callee| last_member(&callee).to_owned()),
+    };
+    if let Some(name) = name {
+        let names = dialect.targets().iter().map(|&target| GeneratedName {
+            target,
+            name: name.clone(),
+        });
+        references.names.extend(names);
     }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {

@@ -3,6 +3,7 @@
 
 package com.example.i18n;
 
+import java.util.HashMap;
 import java.util.Map;
 
 /** Translation keys with the arguments of their templates. */
@@ -13,14 +14,22 @@ public final class Translations {
     public record Message(String key, Map<String, Object> arguments) {}
 
     public static Message message() {
-        return new Message("message", Map.ofEntries());
+        return new Message("message", Map.of());
     }
 
     public static Message pageAllTypes(String date, long for_, boolean isNew, double ratio, Object rest, String text, long whole) {
-        return new Message("page.all-types", Map.ofEntries(Map.entry("date", date), Map.entry("for", for_), Map.entry("is-new", isNew), Map.entry("ratio", ratio), Map.entry("rest", rest), Map.entry("text", text), Map.entry("whole", whole)));
+        var arguments = new HashMap<String, Object>();
+        arguments.put("date", date);
+        arguments.put("for", for_);
+        arguments.put("is-new", isNew);
+        arguments.put("ratio", ratio);
+        arguments.put("rest", rest);
+        arguments.put("text", text);
+        arguments.put("whole", whole);
+        return new Message("page.all-types", arguments);
     }
 
     public static Message pageTitle() {
-        return new Message("page.title", Map.ofEntries());
+        return new Message("page.title", Map.of());
     }
 }

@@ -16,7 +16,6 @@ public sealed class TextsTests
         Assert.AreEqual(greeting, texts.Render(Translations.InboxGreeting(count: 3, name: "Zoë & Co")));
     }
 
-    /// <summary>The compiler rejects any other arguments.</summary>
     [TestMethod]
     public void DeclaresTheArgumentTypes()
     {

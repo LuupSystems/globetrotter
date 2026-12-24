@@ -35,15 +35,14 @@ pub(super) enum Dialect {
 
 impl Dialect {
     /// The bindings that code in this language uses.
-    pub(super) fn target(self) -> Option<Target> {
+    pub(super) fn targets(self) -> &'static [Target] {
         match self {
-            Self::Rust => Some(Target::Rust),
-            Self::Go => Some(Target::Golang),
-            Self::Python => Some(Target::Python),
-            Self::Java => Some(Target::Java),
-            Self::Kotlin => Some(Target::Kotlin),
-            Self::CSharp => Some(Target::Csharp),
-            _ => None,
+            Self::Rust => &[Target::Rust],
+            Self::Go => &[Target::Golang],
+            Self::Python => &[Target::Python],
+            Self::Java | Self::Kotlin => &[Target::Java, Target::Kotlin],
+            Self::CSharp => &[Target::Csharp],
+            _ => &[],
         }
     }
 
@@ -163,9 +162,9 @@ fn scan_text(path: &Path, content: &str) -> References {
         .map(str::to_owned)
         .collect();
     let names = Dialect::for_path(path)
-        .and_then(Dialect::target)
         .into_iter()
-        .flat_map(|target| {
+        .flat_map(Dialect::targets)
+        .flat_map(|&target| {
             content
                 .split(|c: char| !c.is_alphanumeric() && c != '_')
                 .map(move |name| GeneratedName {

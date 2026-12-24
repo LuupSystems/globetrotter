@@ -11,4 +11,5 @@ mvn test
 mvn -q exec:java
 ```
 
-In this repository, `task example:java` does the same with the checked-out `globetrotter`.
+In this repository, `task example:java` generates and tests it with the checked-out
+`globetrotter`.

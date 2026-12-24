@@ -20,7 +20,6 @@ class TextsTest {
         assertEquals(greeting, texts.render(Translations.inboxGreeting(3, "Zoë & Co")));
     }
 
-    /** The compiler rejects any other arguments. */
     @Test
     void declaresTheArgumentTypes() throws Exception {
         Translations.class.getMethod("inboxGreeting", long.class, String.class);

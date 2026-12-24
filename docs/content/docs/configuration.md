@@ -140,8 +140,7 @@ inputs:
 
 ## Outputs
 
-Each output takes one path or a list of paths. The languages with packages or namespaces also need the
-one of the file:
+Each output takes one path or a list of paths:
 
 ```yaml
 outputs:
@@ -158,20 +157,13 @@ outputs:
   # A Typst module for the Typst runtime package.
   typst: ./generated/translations.typ
 
-  # One function per key.
+  # One function per key, for Python and other languages.
   python: ./generated/translations.py
-  golang:
-    path: ./translations/translations.go
-    package: translations
+
+  # The languages with packages or namespaces also need the one of the file.
   java:
     path: ./src/main/java/com/example/Translations.java
     package: com.example
-  kotlin:
-    path: ./src/main/kotlin/com/example/Translations.kt
-    package: com.example
-  csharp:
-    path: ./Generated/Translations.cs
-    namespace: Example.Generated
 ```
 
 Every output needs a file of its own. A JSON path without `{{language}}`, its only placeholder, works
