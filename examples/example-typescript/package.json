@@ -1,0 +1,17 @@
+{
+  "name": "example-typescript",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "test": "node --test test/i18n.test.ts",
+    "start": "node src/main.ts"
+  },
+  "dependencies": {
+    "handlebars": "^4.7.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

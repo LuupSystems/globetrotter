@@ -31,7 +31,8 @@ and a function of the declared arguments for a template:
 
 Type the object your application looks translations up in with it, and keep the JSON as the source
 of the text. The compiler then checks every key and every argument, while the text stays out of the
-JavaScript bundle.
+JavaScript bundle. [`examples/example-typescript`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-typescript)
+does this with Handlebars.
 
 ## Rust
 
