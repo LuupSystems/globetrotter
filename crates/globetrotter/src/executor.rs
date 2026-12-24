@@ -8,7 +8,7 @@
 use crate::{
     config::{
         settings::{Settings, SettingsLayer},
-        v1::{self as config, PathOrGlobPattern},
+        v1 as config,
     },
     dead_keys::GeneratedName,
     error::{Error, FailedWithErrors, IoError, OutputError, Tally},
@@ -222,38 +222,57 @@ fn expand_pattern(base_dir: Option<&Path>, path_or_glob_pattern: &str) -> Expand
     Expanded { pattern, paths }
 }
 
-/// Expands one input pattern, warning when it matches nothing.
-pub(crate) fn resolve_input_paths(
+/// The files that an input selects, warning when there are none.
+///
+/// An exclusion that matches nothing is not reported, but an invalid exclusion
+/// pattern is still an error.
+fn resolve_input_paths(
     base_dir: Option<&Path>,
-    path_or_glob_pattern: &Spanned<PathOrGlobPattern>,
+    input: &config::Input,
     file_id: Option<FileId>,
     strict: bool,
     diagnostics: &mut Vec<Diagnostic<FileId>>,
 ) -> Vec<Result<PathBuf, Error>> {
-    let Expanded { pattern, paths } = expand_pattern(base_dir, path_or_glob_pattern.as_ref());
+    let span = &input.path_or_glob_pattern.span;
+    let Expanded { pattern, paths } = expand_pattern(base_dir, input.path_or_glob_pattern.as_ref());
+    let reason = if paths.is_empty() {
+        "this file path or glob pattern matched zero files"
+    } else {
+        "`exclude` removes every file that this matches"
+    };
 
-    if paths.is_empty() {
+    let (excluded, errors): (HashSet<PathBuf>, Vec<Error>) = input
+        .exclude
+        .iter()
+        .flat_map(|exclude| expand_pattern(base_dir, exclude.as_ref()).paths)
+        .partition_result();
+    let mut selected: Vec<_> = paths
+        .into_iter()
+        .filter_ok(|path| !excluded.contains(path))
+        .collect();
+
+    if selected.is_empty() {
         let mut diagnostic = Diagnostic::warning_or_error(strict)
             .with_message(format!("pattern {pattern:?} did not match input"));
 
         if let Some(file_id) = file_id {
             diagnostic = diagnostic.with_labels(vec![
-                Label::primary(file_id, path_or_glob_pattern.span.clone())
-                    .with_message("this file path or glob pattern matched zero files"),
+                Label::primary(file_id, span.clone()).with_message(reason),
             ]);
         }
         diagnostics.push(diagnostic);
 
         if let Some(file_id) = file_id {
             let diagnostic = Diagnostic::note().with_labels(vec![
-                Label::secondary(file_id, path_or_glob_pattern.span.clone())
+                Label::secondary(file_id, span.clone())
                     .with_message(format!("resolves to {pattern:?}")),
             ]);
             diagnostics.push(diagnostic);
         }
     }
 
-    paths
+    selected.extend(errors.into_iter().map(Err));
+    selected
 }
 
 /// One generated output that has not been written yet.
@@ -607,9 +626,6 @@ impl Executor {
 
     /// The files every input selects, in input order, paired with their
     /// input.
-    ///
-    /// An exclusion that matches nothing is not reported, unlike an input, but
-    /// an invalid exclusion pattern is still an error.
     fn unique_input_paths<'a>(
         inputs: &'a [config::Input],
         base_dir: Option<&'a Path>,
@@ -620,25 +636,9 @@ impl Executor {
         inputs
             .iter()
             .flat_map(move |input| {
-                let included = resolve_input_paths(
-                    base_dir,
-                    &input.path_or_glob_pattern,
-                    file_id,
-                    strict,
-                    diagnostics,
-                );
-                let (excluded, errors): (HashSet<PathBuf>, Vec<Error>) = input
-                    .exclude
-                    .iter()
-                    .flat_map(|exclude| expand_pattern(base_dir, exclude.as_ref()).paths)
-                    .partition_result();
-
-                errors.into_iter().map(Err).chain(
-                    included
-                        .into_iter()
-                        .filter_ok(move |path| !excluded.contains(path))
-                        .map_ok(|path| (input.clone(), path)),
-                )
+                resolve_input_paths(base_dir, input, file_id, strict, diagnostics)
+                    .into_iter()
+                    .map_ok(|path| (input.clone(), path))
             })
             // Preserve distinct input policies while removing exact repeats.
             .dedup_by(|a, b| match (a, b) {

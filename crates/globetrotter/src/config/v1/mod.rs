@@ -180,6 +180,19 @@ pub fn parse_input<F>(
             separator: None,
         })),
         Value::Mapping(mapping) => {
+            reject_unknown_keys(
+                "input option",
+                mapping,
+                &[
+                    "path",
+                    "exclude",
+                    "prefix",
+                    "prepend_filename",
+                    "prepend_relative_path",
+                    "separator",
+                ],
+            )?;
+
             // Parse the required input path.
             let path_value = mapping.get("path").ok_or_else(|| ConfigError::MissingKey {
                 key: "path".to_string(),
@@ -508,12 +521,29 @@ pub fn parse_outputs<F: Copy + PartialEq>(
     Ok(parsed)
 }
 
+/// The keys that [`parse_config`] reads, with their aliases.
+pub(super) const CONFIG_KEYS: &[&str] = &[
+    "languages",
+    "inputs",
+    "translations",
+    "outputs",
+    "usages",
+    "allow",
+    "engine",
+    "template_engine",
+    "strict",
+    "check_templates",
+    "dry_run",
+    "print_absolute_paths",
+    "absolute",
+];
+
 /// Parses one configuration entry.
 ///
 /// # Errors
 ///
-/// Returns an error if required fields are missing, if fields have unexpected
-/// types, or if nested `inputs`/`outputs` parsing fails.
+/// Returns an error if required fields are missing, if a key is unknown, if fields
+/// have unexpected types, or if nested `inputs`/`outputs` parsing fails.
 pub fn parse_config<F: Copy + PartialEq>(
     name: Spanned<String>,
     config_span: Option<yaml_spanned::spanned::Span>,
@@ -522,6 +552,10 @@ pub fn parse_config<F: Copy + PartialEq>(
     strict_override: Option<bool>,
     diagnostics: &mut Vec<Diagnostic<F>>,
 ) -> Result<Config, ConfigError> {
+    if let Value::Mapping(mapping) = value.as_ref() {
+        reject_unknown_keys("config option", mapping, CONFIG_KEYS)?;
+    }
+
     // Parse settings that can later be overridden by the caller.
     let strict_config = parse_optional::<bool>(value.get("strict"))?.map(Spanned::into_inner);
     let strict = strict_override.unwrap_or(false);
@@ -571,8 +605,8 @@ pub fn parse_config<F: Copy + PartialEq>(
 ///
 /// # Errors
 ///
-/// Returns an error if the `config`/`configs` section has an unexpected type or
-/// if any contained configuration cannot be parsed.
+/// Returns an error if the file has another key, if the `config`/`configs` section
+/// has an unexpected type or if any contained configuration cannot be parsed.
 pub fn parse_configs<F: Copy + PartialEq>(
     value: &yaml_spanned::Spanned<Value>,
     config_dir: &Path,
@@ -580,6 +614,10 @@ pub fn parse_configs<F: Copy + PartialEq>(
     strict: Option<bool>,
     diagnostics: &mut Vec<Diagnostic<F>>,
 ) -> Result<Configs<F>, ConfigError> {
+    if let Value::Mapping(mapping) = value.as_ref() {
+        reject_unknown_keys("key", mapping, &["version", "config", "configs"])?;
+    }
+
     if let Some(config) = value.get("config") {
         // Single unnamed configuration.
         let config = parse_config(

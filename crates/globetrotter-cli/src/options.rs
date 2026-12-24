@@ -17,6 +17,10 @@ pub enum SortOrder {
 /// Options for the `format` subcommand.
 #[derive(Parser, Debug)]
 pub struct FormatOptions {
+    /// Translation file to format, beside the inputs of the config. Repeatable.
+    #[clap(short = 'i', long = "translation", aliases = ["input"], value_name = "FILE")]
+    pub translations: Vec<PathBuf>,
+
     /// Order in which translation keys are sorted.
     #[clap(long = "order", value_enum, default_value_t = SortOrder::Ascending)]
     pub order: SortOrder,
@@ -228,6 +232,10 @@ impl LlmJudgeOptions {
 /// Options for the `lint` subcommand.
 #[derive(Parser, Debug)]
 pub struct LintOptions {
+    /// Translation file to lint, beside the inputs of the config. Repeatable.
+    #[clap(short = 'i', long = "translation", aliases = ["input"], value_name = "FILE")]
+    pub translations: Vec<PathBuf>,
+
     /// Report potentially unused translation keys using this source directory.
     ///
     /// The supplied roots replace every selected config's declared roots.
@@ -288,15 +296,6 @@ pub struct Options {
     /// Paths to globetrotter config files or directories to search for one.
     #[clap(short = 'c', long = "config", global = true)]
     pub config_paths: Vec<PathBuf>,
-
-    /// Paths to translation files to process.
-    #[clap(
-        short = 'i',
-        long = "translation",
-        aliases = ["input"],
-        global = true,
-    )]
-    pub translations: Vec<PathBuf>,
 
     /// Template engine to use for rendering translations.
     #[clap(

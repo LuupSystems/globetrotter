@@ -58,7 +58,7 @@ impl crate::Globetrotter {
 
         // Direct translation paths form one synthetic config so they use the
         // same lint pipeline as configured inputs.
-        if let Some(config) = ad_hoc_translation_config(&self.options.translations) {
+        if let Some(config) = ad_hoc_translation_config(&options.translations) {
             configs.push(config);
         }
 
