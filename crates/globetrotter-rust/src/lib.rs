@@ -8,6 +8,7 @@ pub use config::OutputConfig;
 use convert_case::{Case, Casing};
 use globetrotter_model as model;
 use quote::quote;
+use syn::ext::IdentExt;
 
 /// Common header inserted at the top of generated Rust files.
 #[must_use]
@@ -40,9 +41,12 @@ pub fn key_to_rust_enum_variant(key: &str) -> String {
 ///
 /// Names like `404`, `what's` and `Self` have no valid form.
 fn parse_identifier(name: &str) -> Option<syn::Ident> {
-    syn::parse_str(name)
+    syn::parse_str::<syn::Ident>(name)
         .or_else(|_| syn::parse_str(&format!("r#{name}")))
         .ok()
+        // The parser skips whitespace and comments, and accepts `r#` in `name`.
+        // Different names must not become the same identifier.
+        .filter(|identifier| identifier.unraw() == name)
 }
 
 /// The comparison traits a generated field type implements.
@@ -458,6 +462,16 @@ mod tests {
                 "a.b",
                 &["1st"],
                 "argument `1st` of key `a.b` cannot become a Rust field: `1_st` is not an identifier",
+            ),
+            (
+                "a.b",
+                &["name", "name\t"],
+                "argument `name\t` of key `a.b` cannot become a Rust field: `name\t` is not an identifier",
+            ),
+            (
+                "a.b",
+                &["type", "r#type"],
+                "argument `r#type` of key `a.b` cannot become a Rust field: `r#type` is not an identifier",
             ),
         ] {
             let error = generate(&[(key, arguments)]).map_err(|err| err.to_string());
