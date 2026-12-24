@@ -15,24 +15,21 @@ pub fn render(gpa: std.mem.Allocator, language: Language, message: anytype) ![]c
     const text = file.translations.map.get(message.key).?;
 
     // The templates only use `{{name}}`, which needs no template engine.
-    // Every part before a `}}` is some text, a `{{` and a name.
-    const template = text.template orelse return text.literal.?;
+    var rest = text.template orelse return text.literal.?;
     var rendered: std.ArrayList(u8) = .empty;
-    var parts = std.mem.splitSequence(u8, template, "}}");
-    while (parts.next()) |part| {
-        const start = std.mem.indexOf(u8, part, "{{") orelse {
-            try rendered.appendSlice(gpa, part);
-            continue;
-        };
-        try rendered.appendSlice(gpa, part[0..start]);
+    while (std.mem.indexOf(u8, rest, "{{")) |start| {
+        const end = std.mem.indexOfPos(u8, rest, start, "}}") orelse break;
+        try rendered.appendSlice(gpa, rest[0..start]);
         inline for (@typeInfo(@TypeOf(message.arguments)).@"struct".field_names) |name| {
-            if (std.mem.eql(u8, part[start + 2 ..], name)) {
+            if (std.mem.eql(u8, rest[start + 2 .. end], name)) {
                 const value = @field(message.arguments, name);
                 const format = if (@TypeOf(value) == []const u8) "{s}" else "{}";
                 try rendered.print(gpa, format, .{value});
             }
         }
+        rest = rest[end + 2 ..];
     }
+    try rendered.appendSlice(gpa, rest);
     return rendered.items;
 }
 

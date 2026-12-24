@@ -22,6 +22,8 @@ std::string Texts::render(const translations::Message& message) const {
         std::visit(
             [&](const auto& value) {
                 if constexpr (std::is_same_v<decltype(value), const std::any&>) {
+                    // For this renderer, an `any` argument has to be a JSON value,
+                    // as in `nlohmann::json{1, 2}`.
                     arguments[name] = std::any_cast<nlohmann::json>(value);
                 } else {
                     arguments[name] = value;
