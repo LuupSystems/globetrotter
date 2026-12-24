@@ -5,7 +5,7 @@ use crate::{
     diagnostics::{DiagnosticExt, FileId, Span, Spanned, duplicate_key},
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, map::Entry};
 
 /// Errors that can occur while parsing translations from TOML.
 #[derive(thiserror::Error, Debug)]
@@ -373,14 +373,16 @@ impl Flattener<'_> {
                 if let Some(translation) = parse_translation(table, self.file_id, &allow)? {
                     // TOML allows one dotted key twice, as `["a.b"]` and `[a.b]`
                     // or as two `[[a]]` tables.
-                    let key = Spanned::new(span, key.to_owned());
-                    if let Some((first, _)) = self.out.0.get_key_value(&key) {
-                        self.diagnostics.push(duplicate_key(
-                            &key,
-                            [first, &key].map(|key| Spanned::new(key.span.clone(), self.file_id)),
-                        ));
+                    match self.out.0.entry(Spanned::new(span, key.to_owned())) {
+                        Entry::Vacant(entry) => {
+                            entry.insert(translation);
+                        }
+                        Entry::Occupied(entry) => {
+                            let definitions = [entry.key().span.clone(), span.into()]
+                                .map(|span| Spanned::new(span, self.file_id));
+                            self.diagnostics.push(duplicate_key(key, definitions));
+                        }
                     }
-                    self.out.0.insert(key, translation);
                 }
 
                 // Descend into any remaining nested translation tables.
@@ -441,8 +443,7 @@ impl crate::Translations {
     ///
     /// Recoverable top-level type mismatches are appended to `diagnostics`, as
     /// warnings or, with `strict`, as errors.
-    /// A key that is defined twice is always appended as an error, and the later
-    /// definition is kept.
+    /// A key that is defined twice is always appended as an error.
     /// Existing diagnostics are retained.
     ///
     /// # Errors
@@ -659,14 +660,11 @@ mod tests {
             let mut definitions: Vec<_> = diagnostic
                 .labels
                 .iter()
-                .map(|label| label.range.clone())
+                .map(|label| raw[label.range.clone()].trim())
                 .collect();
-            definitions.sort_by_key(|range| range.start);
-            let [first, second] = definitions.as_slice() else {
-                panic!("{definitions:?}");
-            };
-            assert!(raw[first.clone()].contains("First"), "{definitions:?}");
-            assert!(raw[second.clone()].contains("Second"), "{definitions:?}");
+            definitions.sort_unstable_by_key(|definition| raw.find(definition));
+            let tables: Vec<_> = raw.split("\n\n").map(str::trim).collect();
+            assert_eq!(definitions, tables);
         }
         Ok(())
     }

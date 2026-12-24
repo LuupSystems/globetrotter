@@ -387,12 +387,13 @@ fn combine_translations(
     }
 
     // Merge only after diagnostics capture the source occurrences.
-    model::Translations(
-        files
-            .into_iter()
-            .flat_map(|file| file.translations.0.into_iter())
-            .collect(),
-    )
+    // The first definition stays whole, so its key still names its place in its
+    // file.
+    let mut merged = model::Translations::default();
+    for (key, translation) in files.into_iter().flat_map(|file| file.translations) {
+        merged.0.entry(key).or_insert(translation);
+    }
+    merged
 }
 
 /// Assembles one configuration's catalog from its parsed input files.
@@ -1285,7 +1286,7 @@ pub fn resolve_input_files(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use color_eyre::eyre;
+    use color_eyre::eyre::{self, OptionExt as _};
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn temp_dir(prefix: &str) -> eyre::Result<PathBuf> {
@@ -1455,8 +1456,13 @@ mod tests {
             .map(|label| label.file_id)
             .collect();
         assert_eq!(labelled_files, vec![1, 2]);
-        // The merged catalog keeps the later definition, like a map insert.
+        // The merged catalog keeps the first definition with its own location.
         assert_eq!(combined.len(), 2);
+        let (_, shared) = combined
+            .iter()
+            .find(|(key, _)| key.as_ref() == "shared")
+            .ok_or_eyre("`shared` was merged")?;
+        assert_eq!(shared.file_id, 1);
     }
 
     /// Exclusion patterns remove matched files without producing diagnostics,
