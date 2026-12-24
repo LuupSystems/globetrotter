@@ -303,6 +303,26 @@
         "py": {
           "description": "Alias for `python`.",
           "$ref": "#/definitions/paths"
+        },
+        "java": {
+          "description": "A Java class with one method per key, named like its file.",
+          "$ref": "#/definitions/packageOutputs"
+        },
+        "kotlin": {
+          "description": "A Kotlin object with one function per key, named like its file.",
+          "$ref": "#/definitions/packageOutputs"
+        },
+        "kt": {
+          "description": "Alias for `kotlin`.",
+          "$ref": "#/definitions/packageOutputs"
+        },
+        "csharp": {
+          "description": "A C# class with one method per key, named like its file.",
+          "$ref": "#/definitions/namespaceOutputs"
+        },
+        "cs": {
+          "description": "Alias for `csharp`.",
+          "$ref": "#/definitions/namespaceOutputs"
         }
       }
     },
@@ -382,6 +402,23 @@
         "package": {
           "type": "string",
           "description": "The package that the generated file belongs to."
+        }
+      }
+    },
+    "namespaceOutputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "namespace"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/paths"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "The namespace of the generated class."
         }
       }
     },

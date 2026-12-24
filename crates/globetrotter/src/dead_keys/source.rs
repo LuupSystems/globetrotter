@@ -40,6 +40,9 @@ impl Dialect {
             Self::Rust => Some(Target::Rust),
             Self::Go => Some(Target::Golang),
             Self::Python => Some(Target::Python),
+            Self::Java => Some(Target::Java),
+            Self::Kotlin => Some(Target::Kotlin),
+            Self::CSharp => Some(Target::Csharp),
             _ => None,
         }
     }

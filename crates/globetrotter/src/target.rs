@@ -6,7 +6,7 @@ use crate::{
     executor::{self, Executor, Output},
     model,
 };
-use std::sync::Arc;
+use std::{ffi::OsStr, sync::Arc};
 
 /// A language that bindings can be generated for.
 ///
@@ -42,6 +42,15 @@ pub enum Target {
     /// Python, abbreviated `py`.
     #[strum(to_string = "python", serialize = "py")]
     Python,
+    /// Java.
+    #[strum(to_string = "java")]
+    Java,
+    /// Kotlin, abbreviated `kt`.
+    #[strum(to_string = "kotlin", serialize = "kt")]
+    Kotlin,
+    /// C#, abbreviated `cs`.
+    #[strum(to_string = "csharp", serialize = "cs")]
+    Csharp,
 }
 
 impl Target {
@@ -54,7 +63,8 @@ impl Target {
     /// language has them.
     pub(crate) fn namespace_option(self) -> Option<&'static str> {
         match self {
-            Self::Golang => Some("package"),
+            Self::Golang | Self::Java | Self::Kotlin => Some("package"),
+            Self::Csharp => Some("namespace"),
             Self::Typescript | Self::Rust | Self::Typst | Self::Python => None,
         }
     }
@@ -67,6 +77,9 @@ impl Target {
             Self::Rust => Some(model::naming::rust_variant(key)),
             Self::Golang => globetrotter_golang::NAMING.function_name(key),
             Self::Python => globetrotter_python::NAMING.function_name(key),
+            Self::Java => globetrotter_java::NAMING.function_name(key),
+            Self::Kotlin => globetrotter_kotlin::NAMING.function_name(key),
+            Self::Csharp => globetrotter_csharp::NAMING.function_name(key),
         }
     }
 }
@@ -80,6 +93,8 @@ impl config::Binding {
         languages: &[model::Language],
     ) -> Result<String, BindingError> {
         let namespace = self.namespace.as_deref().unwrap_or_default();
+        let file_stem = self.path.file_stem().and_then(OsStr::to_str);
+        let class = file_stem.unwrap_or_default();
         match self.target {
             #[cfg(feature = "typescript")]
             Target::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
@@ -99,6 +114,17 @@ impl config::Binding {
             )?),
             Target::Golang => Ok(globetrotter_golang::generate(translations, namespace)?),
             Target::Python => Ok(globetrotter_python::generate(translations)?),
+            Target::Java => Ok(globetrotter_java::generate(translations, namespace, class)?),
+            Target::Kotlin => Ok(globetrotter_kotlin::generate(
+                translations,
+                namespace,
+                class,
+            )?),
+            Target::Csharp => Ok(globetrotter_csharp::generate(
+                translations,
+                namespace,
+                class,
+            )?),
         }
     }
 }

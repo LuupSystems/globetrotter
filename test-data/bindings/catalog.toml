@@ -1,0 +1,13 @@
+# The catalog behind the golden bindings in this directory.
+
+[page.title]
+en = "Inbox"
+
+# A keyword as an argument, and every argument type.
+[page.all-types]
+en = "{{text}} {{date}} {{whole}} {{for}} {{ratio}} {{is-new}} {{rest}}"
+arguments = { text = "string", date = "isodatetime", whole = "integer", for = "number", ratio = "float", is-new = "boolean", rest = "any" }
+
+# The name of the type that the functions return.
+[message]
+en = "Message"

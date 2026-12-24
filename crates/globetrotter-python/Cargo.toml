@@ -32,7 +32,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 [dependencies]
 globetrotter-model.workspace = true
 indoc.workspace = true
-itertools.workspace = true
 
 [dev-dependencies]
 color-eyre.workspace = true
