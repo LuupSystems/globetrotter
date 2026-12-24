@@ -1,9 +1,5 @@
 //! Typst translation data modules for a Typst rendering runtime.
 
-/// Typst output destinations.
-pub mod config;
-
-pub use config::OutputConfig;
 pub use globetrotter_model::json::Error;
 use globetrotter_model::{Language, TemplateEngine, Translations, json};
 

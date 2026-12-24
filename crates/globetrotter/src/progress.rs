@@ -117,7 +117,7 @@ impl Logger {
             "{}{}",
             pad_left(&name.green().to_string(), self.longest_config_name, ' '),
             pad_right(
-                &format!("[{}]", target.to_string().to_lowercase().blue()),
+                &format!("[{}]", target.to_string().blue()),
                 self.longest_target_name + 2,
                 ' ',
             ),

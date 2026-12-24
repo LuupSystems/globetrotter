@@ -1,10 +1,5 @@
 //! Rust bindings code generation for globetrotter translations.
 
-/// Rust code generation configuration types.
-pub mod config;
-
-pub use config::OutputConfig;
-
 use convert_case::{Case, Casing};
 use globetrotter_model as model;
 use quote::quote;

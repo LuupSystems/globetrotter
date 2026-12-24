@@ -269,36 +269,24 @@
           "$ref": "#/definitions/jsonOutputs"
         },
         "typescript": {
-          "$ref": "#/definitions/typescriptOutput"
+          "description": "A TypeScript type with one member per key.",
+          "$ref": "#/definitions/typescriptBindings"
         },
         "ts": {
           "description": "Alias for `typescript`.",
-          "$ref": "#/definitions/typescriptOutput"
-        },
-        "typst": {
-          "description": "Typst modules with the translations and their argument types, for a Typst rendering runtime.",
-          "$ref": "#/definitions/paths"
+          "$ref": "#/definitions/typescriptBindings"
         },
         "rust": {
-          "$ref": "#/definitions/paths"
+          "description": "A Rust enum with one variant per key.",
+          "$ref": "#/definitions/bindings"
         },
         "rs": {
           "description": "Alias for `rust`.",
-          "$ref": "#/definitions/paths"
+          "$ref": "#/definitions/bindings"
         },
-        "golang": {
-          "$ref": "#/definitions/paths"
-        },
-        "go": {
-          "description": "Alias for `golang`.",
-          "$ref": "#/definitions/paths"
-        },
-        "python": {
-          "$ref": "#/definitions/paths"
-        },
-        "py": {
-          "description": "Alias for `python`.",
-          "$ref": "#/definitions/paths"
+        "typst": {
+          "description": "A Typst module with the translations and their argument types, for a Typst rendering runtime.",
+          "$ref": "#/definitions/bindings"
         }
       }
     },
@@ -364,23 +352,66 @@
         }
       ]
     },
-    "typescriptOutput": {
-      "type": "object",
-      "description": "Generated TypeScript declarations for the catalog.",
-      "additionalProperties": false,
-      "properties": {
-        "type": {
-          "$ref": "#/definitions/paths"
+    "bindings": {
+      "description": "One generated file or a list of them, each a path or an object with a `path`.",
+      "oneOf": [
+        {
+          "$ref": "#/definitions/binding"
         },
-        "interface": {
-          "description": "Alias for `type`.",
-          "$ref": "#/definitions/paths"
-        },
-        "dts": {
-          "description": "Alias for `type`.",
-          "$ref": "#/definitions/paths"
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
         }
-      }
+      ]
+    },
+    "binding": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "The path of the generated file, resolved relative to this configuration file."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "$ref": "#/definitions/paths"
+            }
+          }
+        }
+      ]
+    },
+    "typescriptBindings": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/bindings"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "type": {
+              "description": "Alias for `path`.",
+              "$ref": "#/definitions/paths"
+            },
+            "interface": {
+              "description": "Alias for `path`.",
+              "$ref": "#/definitions/paths"
+            },
+            "dts": {
+              "description": "Alias for `path`.",
+              "$ref": "#/definitions/paths"
+            }
+          }
+        }
+      ]
     },
     "language": {
       "description": "An ISO 639-1 language code.",

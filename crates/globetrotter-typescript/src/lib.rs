@@ -1,17 +1,9 @@
 //! TypeScript bindings code generation for globetrotter translations.
 
-/// TypeScript code generation configuration types.
-pub mod config;
-
-#[cfg(feature = "swc")]
 mod ast_swc;
 
-#[cfg(feature = "swc")]
 pub use ast_swc::Error;
-#[cfg(feature = "swc")]
 pub use ast_swc::generate_translations_type_export;
-
-pub use config::OutputConfig;
 
 /// Common header inserted at the top of generated TypeScript files.
 #[must_use]

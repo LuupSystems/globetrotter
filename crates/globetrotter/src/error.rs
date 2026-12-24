@@ -104,20 +104,14 @@ pub enum OutputError {
     #[error("failed to generate JSON output")]
     Json(#[from] crate::json::JsonOutputError),
 
-    /// Generating TypeScript output failed.
-    #[cfg(feature = "typescript")]
-    #[error("failed to generate typescript output")]
-    Typescript(#[from] crate::target::TypescriptOutputError),
-
-    /// Generating Typst output failed.
-    #[cfg(feature = "typst")]
-    #[error("failed to generate typst output")]
-    Typst(#[from] crate::target::TypstOutputError),
-
-    /// Generating Rust output failed.
-    #[cfg(feature = "rust")]
-    #[error("failed to generate rust output")]
-    Rust(#[from] crate::target::RustOutputError),
+    /// Generating the bindings of one target failed.
+    #[error("failed to generate {target} output")]
+    Binding {
+        /// The target whose generator failed.
+        target: crate::target::Target,
+        /// The generator's error.
+        source: crate::target::BindingError,
+    },
 }
 
 /// The top-level error type returned by the executor.

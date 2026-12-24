@@ -1,7 +1,5 @@
 //! Typst output follows the same path resolution and dry-run rules as other targets.
 
-#![cfg(feature = "typst")]
-
 use color_eyre::eyre;
 use std::process::Command;
 

@@ -68,12 +68,12 @@ the JSON output: they fail generation in strict mode and become placeholder text
 
 ## From a Rust build script
 
-The library's `typst` feature is enabled by default. A build dependency that disables default
-features lists it explicitly:
+The Typst generator is always part of the library. A build script that generates no TypeScript can
+turn off the default features, and with them the TypeScript compiler:
 
 ```toml
 [build-dependencies]
-globetrotter = { version = "0", default-features = false, features = ["rust", "typst"] }
+globetrotter = { version = "0", default-features = false, features = ["rust"] }
 ```
 
 Add this output to the same `Outputs` builder used for Rust or JSON, then run the executor as in
@@ -81,9 +81,7 @@ Add this output to the same `Outputs` builder used for Rust or JSON, then run th
 
 ```rust
 let outputs = Outputs::new()
-    .with_typst(globetrotter::typst::OutputConfig::new([
-        out_dir.join("translations.typ"),
-    ]));
+    .with_binding(Target::Typst, out_dir.join("translations.typ"));
 let config = Config::new("pdf")
     .with_languages([Language::En, Language::De])
     .with_template_engine(TemplateEngine::Handlebars)
