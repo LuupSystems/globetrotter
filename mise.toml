@@ -14,6 +14,10 @@ actionlint = "latest"
 # Compiles the Typst runtime tests and example.
 "aqua:typst/typst" = "latest"
 # Run the examples.
+dotnet = "latest"
+gradle = "latest"
+java = "latest"
+maven = "latest"
 node = "latest"
 uv = "latest"
 

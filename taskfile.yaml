@@ -141,7 +141,15 @@ tasks:
       - rm -rf goreleaser-dist
       - task: clean:build
       # What the example tasks write.
+      - rm -rf examples/example-csharp/Generated
+      - rm -rf examples/example-csharp/bin examples/example-csharp/obj
+      - rm -rf examples/example-csharp/tests/bin examples/example-csharp/tests/obj
       - rm -rf examples/example-golang/translations
+      - rm -rf examples/example-java/src/main/java/example/generated
+      - rm -rf examples/example-java/src/main/resources/translations examples/example-java/target
+      - rm -rf examples/example-kotlin/src/main/kotlin/generated
+      - rm -rf examples/example-kotlin/src/main/resources/translations examples/example-kotlin/build
+      - rm -rf examples/example-kotlin/.gradle examples/example-kotlin/.kotlin
       - rm -rf examples/example-python/generated examples/example-python/.venv
       - rm -rf examples/example-typst/generated
       - rm -rf examples/example-typescript/generated examples/example-typescript/node_modules
@@ -233,6 +241,15 @@ tasks:
       - cargo nextest run -P default -p globetrotter-typst --run-ignored all {{.CLI_ARGS}}
       - task: example:typst
 
+  example:csharp:
+    desc: "generate, lint, and test the C# example (requires dotnet)"
+    dir: examples/example-csharp
+    cmds:
+      - rm -rf Generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - dotnet run --project tests
+
   example:golang:
     desc: "generate, lint, and test the Go example (requires go)"
     dir: examples/example-golang
@@ -241,6 +258,24 @@ tasks:
       - "{{.GLOBETROTTER}} --color never"
       - "{{.GLOBETROTTER}} lint --color never"
       - go test
+
+  example:java:
+    desc: "generate, lint, and test the Java example (requires java and maven)"
+    dir: examples/example-java
+    cmds:
+      - rm -rf src/main/java/example/generated src/main/resources/translations
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - mvn --batch-mode --no-transfer-progress test
+
+  example:kotlin:
+    desc: "generate, lint, and test the Kotlin example (requires java and gradle)"
+    dir: examples/example-kotlin
+    cmds:
+      - rm -rf src/main/kotlin/generated src/main/resources/translations
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - gradle --no-daemon --console=plain test
 
   example:python:
     desc: "generate, lint, type-check, and test the Python example (requires uv)"

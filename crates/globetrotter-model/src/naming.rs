@@ -93,13 +93,13 @@ pub enum Error {
         /// The names of the arguments.
         arguments: Vec<String>,
     },
-    /// The package or namespace of the generated file is not a name.
+    /// The package, namespace or class of the generated file is not a name.
     #[error(
-        "`{namespace}` cannot name a package or namespace: use an identifier that is no keyword"
+        "`{name}` cannot name a package, namespace or class: use an identifier that is no keyword"
     )]
-    InvalidNamespace {
-        /// The configured package or namespace.
-        namespace: String,
+    InvalidName {
+        /// The configured package or namespace, or the name of the file.
+        name: String,
     },
 }
 
@@ -201,24 +201,32 @@ impl Naming {
         Some(name)
     }
 
-    /// Checks that the generated file can be in `namespace`.
+    /// Checks that the generated file can have a package, namespace or class called
+    /// `name`.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::InvalidNamespace`] if it is a keyword or not an identifier.
-    pub fn check_namespace(&self, namespace: &str) -> Result<(), Error> {
+    /// Returns [`Error::InvalidName`] if it is a keyword or not an identifier.
+    pub fn check_name(&self, name: &str) -> Result<(), Error> {
         let is_allowed = |character: char| character.is_ascii_alphanumeric() || character == '_';
-        if namespace.chars().all(is_allowed)
-            && namespace.starts_with(|first: char| !first.is_ascii_digit())
-            && namespace != "_"
-            && !self.keywords.contains(&namespace)
+        if name.chars().all(is_allowed)
+            && name.starts_with(|first: char| !first.is_ascii_digit())
+            && name != "_"
+            && !self.keywords.contains(&name)
         {
             Ok(())
         } else {
-            Err(Error::InvalidNamespace {
-                namespace: namespace.to_string(),
+            Err(Error::InvalidName {
+                name: name.to_string(),
             })
         }
+    }
+}
+
+impl Function<'_> {
+    /// Formats every parameter and separates them with commas.
+    pub fn join_parameters(&self, format: impl Fn(&Parameter<'_>) -> String) -> String {
+        self.parameters.iter().map(format).join(", ")
     }
 }
 
@@ -332,13 +340,13 @@ mod tests {
     }
 
     #[test_util::test]
-    fn checks_the_namespace() {
-        assert_eq!(NAMING.check_namespace("_catalog2"), Ok(()));
-        for namespace in ["", "_", "type", "my-app", "2d", "a.b"] {
-            let invalid = Error::InvalidNamespace {
-                namespace: namespace.to_string(),
+    fn checks_names() {
+        assert_eq!(NAMING.check_name("_catalog2"), Ok(()));
+        for name in ["", "_", "type", "my-app", "2d", "a.b"] {
+            let invalid = Error::InvalidName {
+                name: name.to_string(),
             };
-            assert_eq!(NAMING.check_namespace(namespace), Err(invalid));
+            assert_eq!(NAMING.check_name(name), Err(invalid));
         }
     }
 }

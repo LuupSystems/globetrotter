@@ -73,9 +73,9 @@ pub fn render(json: &str, translation: &Translation<'_>) -> Result<String, Box<d
 compile. [`examples/example-rust`](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-rust)
 generates both files in a `build.rs` instead, and registers each template with Handlebars once.
 
-## Go and Python
+## Other languages
 
-These outputs are one function per key. It takes the key's arguments with their declared types and
+The outputs for all other languages are one function per key. It takes the key's arguments with their declared types and
 returns a message, which holds the full key and the arguments by their names in the templates:
 
 {{< tabs group="language" >}}
@@ -101,19 +101,30 @@ def app_account_greeting(*, name: str) -> Message:
 To show a message, look its key up in the language's JSON and render the text with its arguments.
 The example of each language does this with a template library that is common there:
 
-| Example                                                                                        | Output   | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`    |
-| ---------------------------------------------------------------------------------------------- | -------- | ----------------------- | ------------------- | --------- | --------- | -------- |
-| [Go](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang)            | `golang` | `string`                | `int64`             | `float64` | `bool`    | `any`    |
-| [Python](https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python)        | `python` | `str`                   | `int`               | `float`   | `bool`    | `object` |
+| Example       | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`     |
+| ------------- | -------- | -------------- | ----------------------- | ------------------- | --------- | --------- | --------- |
+| [C#][csharp]  | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`  | `bool`    | `object?` |
+| [Go][go]      | `golang` | `UserSignIn`   | `string`                | `int64`             | `float64` | `bool`    | `any`     |
+| [Java][java]  | `java`   | `userSignIn`   | `String`                | `long`              | `double`  | `boolean` | `Object`  |
+| [Kotlin][kt]  | `kotlin` | `userSignIn`   | `String`                | `Long`              | `Double`  | `Boolean` | `Any?`    |
+| [Python][py]  | `python` | `user_sign_in` | `str`                   | `int`               | `float`   | `bool`    | `object`  |
 
-- **Names:** `user.sign-in` becomes `UserSignIn` in Go and `user_sign_in` in Python. A keyword gets
-  a trailing underscore, so an argument `type` is the parameter `type_` in Go. Keys and arguments
-  have to start with a letter and use only ASCII letters, digits, spaces and `_-.:/`, and two of
-  them that become the same name are an error.
-- **Argument order:** Python takes the arguments by name. Go takes them by position, sorted by name.
-- **Packages:** Go needs the `package` of the file, as in
-  `golang: { path: ./translations/translations.go, package: translations }`. Every file declares the
-  type `Message`, so give each one a package of its own.
+[csharp]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-csharp
+[go]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang
+[java]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-java
+[kt]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-kotlin
+[py]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python
+
+- **Names:** a keyword gets a trailing underscore, so an argument `for` is the parameter `for_`. Keys
+  and arguments have to start with a letter and use only ASCII letters, digits, spaces and `_-.:/`,
+  and two of them that become the same name are an error.
+- **Argument order:** the parameters are sorted by name. Go and Java take them by position, Python
+  takes them by name, and C# and Kotlin accept both.
+- **Packages and namespaces:** Go, Java and Kotlin need the `package` of the file, and C# its
+  `namespace`, as in `golang: { path: ./translations/translations.go, package: translations }`.
+- **Classes:** in C#, Java and Kotlin the functions are members of a class that is named like the
+  file, such as `Translations` in `Translations.java`. Every Go file declares the type `Message`, so
+  give each one a package of its own.
 
 ## Commit or generate
 

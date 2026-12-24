@@ -461,6 +461,25 @@ fn collects_the_called_functions() {
             Target::Python,
             "inbox_title",
         ),
+        // Java and Kotlin call each other.
+        (
+            "Main.java",
+            "class Main { Object title = Translations.INSTANCE.inboxTitle(); }",
+            Target::Kotlin,
+            "inboxTitle",
+        ),
+        (
+            "main.kt",
+            "val title = Translations.inboxTitle()\n",
+            Target::Java,
+            "inboxTitle",
+        ),
+        (
+            "Main.cs",
+            "var title = Translations.InboxTitle();",
+            Target::Csharp,
+            "InboxTitle",
+        ),
     ] {
         let names = scan(Path::new(file), source, &[])?.names;
         let called = GeneratedName {
@@ -468,7 +487,6 @@ fn collects_the_called_functions() {
             name: name.to_owned(),
         };
         assert!(names.contains(&called), "{source}: {names:?}");
-        assert!(names.iter().all(|name| name.target == target), "{names:?}");
     }
 
     // JavaScript has no generated functions.

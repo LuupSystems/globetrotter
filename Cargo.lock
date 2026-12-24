@@ -1127,7 +1127,10 @@ dependencies = [
  "flate2",
  "futures",
  "glob",
+ "globetrotter-csharp",
  "globetrotter-golang",
+ "globetrotter-java",
+ "globetrotter-kotlin",
  "globetrotter-llm-judge",
  "globetrotter-model",
  "globetrotter-python",
@@ -1216,7 +1219,11 @@ dependencies = [
 name = "globetrotter-csharp"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1240,7 +1247,6 @@ dependencies = [
  "color-eyre",
  "globetrotter-model",
  "indoc",
- "itertools",
  "similar-asserts",
  "test-util",
 ]
@@ -1249,14 +1255,22 @@ dependencies = [
 name = "globetrotter-java"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
 name = "globetrotter-kotlin"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1321,7 +1335,6 @@ dependencies = [
  "color-eyre",
  "globetrotter-model",
  "indoc",
- "itertools",
  "similar-asserts",
  "test-util",
 ]

@@ -12,4 +12,5 @@ uv run test_i18n.py
 uv run main.py
 ```
 
-In this repository, `task example:python` does the same with the checked-out `globetrotter`.
+In this repository, `task example:python` generates and tests it with the checked-out
+`globetrotter`.

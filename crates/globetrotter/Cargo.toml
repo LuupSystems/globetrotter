@@ -150,6 +150,9 @@ globetrotter-rust = { workspace = true, optional = true }
 globetrotter-typst.workspace = true
 globetrotter-golang.workspace = true
 globetrotter-python.workspace = true
+globetrotter-java.workspace = true
+globetrotter-kotlin.workspace = true
+globetrotter-csharp.workspace = true
 
 # optional: LLM-judged translation-consistency review
 globetrotter-llm-judge = { workspace = true, optional = true }
