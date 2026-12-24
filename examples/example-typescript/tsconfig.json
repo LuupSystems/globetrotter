@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "test", "generated"]
+  "include": ["src", "test"]
 }

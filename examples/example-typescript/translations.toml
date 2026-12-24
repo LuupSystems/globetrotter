@@ -1,16 +1,10 @@
-[page.title]
-en = "Your inbox"
-de = "Dein Posteingang"
-fr = "Votre boîte de réception"
+[inbox.title]
+en = "Inbox"
+de = "Posteingang"
+fr = "Boîte de réception"
 
-[page.greeting]
-en = "Hello {{name}}"
-de = "Hallo {{name}}"
-fr = "Bonjour {{name}}"
-arguments = { name = "string" }
-
-[page.unread]
-en = "{{count}} unread messages"
-de = "{{count}} ungelesene Nachrichten"
-fr = "{{count}} messages non lus"
-arguments = { count = "integer" }
+[inbox.greeting]
+en = "Hello {{name}}, you have {{count}} new messages."
+de = "Hallo {{name}}, du hast {{count}} neue Nachrichten."
+fr = "Bonjour {{name}}, vous avez {{count}} nouveaux messages."
+arguments = { name = "string", count = "integer" }

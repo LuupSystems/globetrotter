@@ -1,24 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { translator } from "../src/i18n.ts";
+import { load, type Language } from "../src/i18n.ts";
 
-test("renders literals and templates in every language", () => {
-  const render = (language: "en" | "de" | "fr") => {
-    const t = translator(language);
-    return [t("page.title"), t("page.greeting", { name: "Zoë & Co" }), t("page.unread", { count: 3 })];
-  };
-  assert.deepEqual(render("en"), ["Your inbox", "Hello Zoë & Co", "3 unread messages"]);
-  assert.deepEqual(render("de"), ["Dein Posteingang", "Hallo Zoë & Co", "3 ungelesene Nachrichten"]);
-  assert.deepEqual(render("fr"), ["Votre boîte de réception", "Bonjour Zoë & Co", "3 messages non lus"]);
-});
+const expected: Record<Language, string[]> = {
+  en: ["Inbox", "Hello Zoë & Co, you have 3 new messages."],
+  de: ["Posteingang", "Hallo Zoë & Co, du hast 3 neue Nachrichten."],
+  fr: ["Boîte de réception", "Bonjour Zoë & Co, vous avez 3 nouveaux messages."],
+};
 
-// `npm run check` fails if one of these calls is no longer a type error.
-// They are never run.
-export function rejectedCalls(translate: ReturnType<typeof translator>) {
+for (const language of ["en", "de", "fr"] as const) {
+  test(`renders ${language}`, () => {
+    const t = load(language);
+    const texts: string[] = [t["inbox.title"], t["inbox.greeting"]({ name: "Zoë & Co", count: 3 })];
+    assert.deepEqual(texts, expected[language]);
+  });
+}
+
+// Never called: `npm run check` fails if one of these lines is no longer a type error.
+function rejected(t: ReturnType<typeof load>) {
   // @ts-expect-error: no such key.
-  translate("page.subtitle" as const);
-  // @ts-expect-error: `name` is missing.
-  translate("page.greeting", {});
+  t["inbox.subtitle"];
+  // @ts-expect-error: `count` is missing.
+  t["inbox.greeting"]({ name: "Ada" });
+  // @ts-expect-error: `name` is a string.
+  t["inbox.greeting"]({ name: 42, count: 3 });
   // @ts-expect-error: `count` is a number.
-  translate("page.unread", { count: "3" });
+  t["inbox.greeting"]({ name: "Ada", count: "3" });
 }

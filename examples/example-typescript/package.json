@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit",
-    "test": "node --test test/*.test.ts",
+    "check": "tsc",
+    "test": "node --test test/i18n.test.ts",
     "start": "node src/main.ts"
   },
   "dependencies": {
