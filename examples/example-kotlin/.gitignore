@@ -1,0 +1,5 @@
+/src/main/kotlin/generated/
+/src/main/resources/
+/build/
+/.gradle/
+/.kotlin/

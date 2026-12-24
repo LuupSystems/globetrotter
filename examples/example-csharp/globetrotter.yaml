@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../globetrotter.schema.json
+version: 1
+config:
+  languages: [en, de, fr]
+  engine: handlebars
+  inputs: [./translations.toml]
+  outputs:
+    json: ./Generated/{{language}}.json
+    csharp:
+      path: ./Generated/Translations.cs
+      namespace: Example.Generated
+  # Lets `globetrotter lint` report potentially unused keys.
+  usages:
+    roots: [.]

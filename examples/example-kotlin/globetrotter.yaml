@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../globetrotter.schema.json
+version: 1
+config:
+  languages: [en, de, fr]
+  engine: handlebars
+  inputs: [./translations.toml]
+  outputs:
+    json: ./src/main/resources/translations/{{language}}.json
+    kotlin:
+      path: ./src/main/kotlin/generated/Translations.kt
+      package: example.generated
+  # Lets `globetrotter lint` report potentially unused keys.
+  usages:
+    roots: [./src]
