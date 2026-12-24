@@ -137,7 +137,8 @@ Both work:
   a `build.rs` or a step before the compiler.
 
 Either way, never edit a generated file by hand: the next run overwrites it, and the bindings say so
-in their first lines.
+in their first lines. A file whose contents stay the same is not written again, so a run without
+changes makes no compiler or dev server rebuild.
 
 ## Preview without writing
 
@@ -148,6 +149,6 @@ generates everything, but writes no file:
 globetrotter --dry-run
 ```
 
-It prints the file each output would write. For a large catalog, `--max-keys N` runs on only the
+It prints the file each output would write or leave unchanged. For a large catalog, `--max-keys N` runs on only the
 first `N` keys of each config and warns that it did, so a partial run is never mistaken for a full
 one. `globetrotter lint` runs the broader checks.

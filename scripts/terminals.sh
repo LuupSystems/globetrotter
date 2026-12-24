@@ -51,6 +51,8 @@ run() {
 
 # Generation writes its files concurrently, so the rows come in any order; they are sorted, and the
 # duration under them is pinned.
+# Files that exist would be reported as unchanged.
+rm -rf "$examples/quickstart/generated"
 generated="$(run quickstart)"
 {
   printf '%s\n' "$generated" | sed -n '/ wrote /p' | LC_ALL=C sort

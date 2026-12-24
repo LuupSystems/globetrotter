@@ -1152,6 +1152,7 @@ dependencies = [
  "similar-asserts",
  "strip-ansi-escapes",
  "strum",
+ "tempfile",
  "test-util",
  "thiserror 2.0.21",
  "tokio",

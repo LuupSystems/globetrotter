@@ -50,6 +50,8 @@ pub mod diagnostics;
 pub mod error;
 /// Orchestration of translation loading, validation, and output generation.
 pub mod executor;
+/// Writing files.
+pub mod fs;
 /// Gzip size estimation for generated JSON outputs.
 pub mod gzip;
 /// JSON translation output generation.

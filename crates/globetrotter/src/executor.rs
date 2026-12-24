@@ -12,6 +12,7 @@ use crate::{
     },
     dead_keys::GeneratedName,
     error::{Error, FailedWithErrors, IoError, OutputError, Tally},
+    fs::{destination, replace_file},
     model,
     progress::{Logger, display_path, print_line},
 };
@@ -92,41 +93,6 @@ pub enum LlmJudgeEffort {
     Medium,
     /// Maximal reasoning; slowest.
     High,
-}
-
-pub(crate) async fn write_to_file(path: &Path, data: impl AsRef<[u8]>) -> Result<(), IoError> {
-    use tokio::io::AsyncWriteExt;
-
-    let err = |source: std::io::Error| IoError::new(path, source);
-
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(err)?;
-    }
-
-    let output_file = tokio::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&path)
-        .await
-        .map_err(err)?;
-
-    let mut writer = tokio::io::BufWriter::new(output_file);
-    writer.write_all(data.as_ref()).await.map_err(err)?;
-    writer.flush().await.map_err(err)
-}
-
-/// Returns the file that writing to `path` creates or replaces.
-///
-/// Two spellings of one file, such as a relative path or one through a symlinked
-/// directory, give the same path even if the file does not exist yet.
-fn destination(path: &Path) -> std::io::Result<PathBuf> {
-    let path = std::path::absolute(path)?;
-    let resolved = path.ancestors().find_map(|existing| {
-        let rest = path.strip_prefix(existing).ok()?;
-        Some(existing.canonicalize().ok()?.join(rest))
-    });
-    Ok(resolved.unwrap_or(path))
 }
 
 pub(crate) fn resolve_path(base_dir: Option<&Path>, path: &Path) -> PathBuf {
@@ -547,20 +513,26 @@ impl Executor {
         })
     }
 
-    /// Writes one output to all its files, or only announces them during a dry
-    /// run.
-    async fn write_output(&self, output: &Output, settings: &Settings) -> Result<(), IoError> {
+    /// Writes one output to all its files that have other contents, or only announces
+    /// them during a dry run.
+    fn write_output(&self, output: &Output, settings: &Settings) -> Result<(), IoError> {
         for path in &output.paths {
             let display_path = display_path(
                 self.global_base_dir_for_display.as_deref(),
                 path,
                 settings.print_absolute_paths,
             );
-            let mut line = if settings.dry_run {
+            // Tools that go by the modification time have nothing to do for a file
+            // that stays the same.
+            let is_unchanged =
+                std::fs::read(path).is_ok_and(|previous| previous == output.contents);
+            let mut line = if is_unchanged {
+                format!("{} unchanged {}", output.log_prefix, display_path.display())
+            } else if settings.dry_run {
                 let outcome = self.logger.dry_run_would_write(&display_path);
                 format!("{} {outcome}", output.log_prefix)
             } else {
-                write_to_file(path, &output.contents).await?;
+                replace_file(path, &output.contents)?;
                 format!("{} wrote {}", output.log_prefix, display_path.display())
             };
             if let Some(size) = &output.size {
@@ -837,7 +809,7 @@ impl Executor {
 
         for config in &generated {
             for output in &config.outputs {
-                self.write_output(output, &config.settings).await?;
+                self.write_output(output, &config.settings)?;
             }
         }
 
@@ -1617,19 +1589,6 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root)?;
-        Ok(())
-    }
-
-    /// A relative path and its absolute form are one file, whose directory does not
-    /// have to exist.
-    #[test_util::test]
-    fn destination_is_absolute() -> eyre::Result<()> {
-        let relative = Path::new("missing-directory").join("en.json");
-        let absolute = std::env::current_dir()?.join(&relative);
-        assert_eq!(
-            super::destination(&relative)?,
-            super::destination(&absolute)?
-        );
         Ok(())
     }
 
