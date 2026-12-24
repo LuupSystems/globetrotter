@@ -7,7 +7,8 @@ pub use config::OutputConfig;
 
 use convert_case::{Case, Casing};
 use globetrotter_model as model;
-use quote::{format_ident, quote};
+use quote::quote;
+use syn::ext::IdentExt;
 
 /// Common header inserted at the top of generated Rust files.
 #[must_use]
@@ -34,6 +35,18 @@ fn argument_to_rust_field_name(name: &str) -> String {
 pub fn key_to_rust_enum_variant(key: &str) -> String {
     let variant_name = key.replace(' ', "").replace(['-', '.'], "_");
     variant_name.to_case(Case::UpperCamel)
+}
+
+/// Parses `name` as a Rust identifier, using the raw form for keywords.
+///
+/// Names like `404`, `what's` and `Self` have no valid form.
+fn parse_identifier(name: &str) -> Option<syn::Ident> {
+    syn::parse_str::<syn::Ident>(name)
+        .or_else(|_| syn::parse_str(&format!("r#{name}")))
+        .ok()
+        // The parser skips whitespace and comments, and accepts `r#` in `name`.
+        // Different names must not become the same identifier.
+        .filter(|identifier| identifier.unraw() == name)
 }
 
 /// The comparison traits a generated field type implements.
@@ -180,6 +193,26 @@ pub enum Error {
     /// Duplicate Rust struct field derived from translation arguments.
     #[error(transparent)]
     DuplicateField(#[from] DuplicateFieldError),
+    /// A translation key that has no valid Rust enum variant name.
+    #[error("key `{key}` cannot become a Rust enum variant: `{identifier}` is not an identifier")]
+    InvalidVariant {
+        /// The translation key.
+        key: String,
+        /// The variant name derived from the key.
+        identifier: String,
+    },
+    /// A translation argument that has no valid Rust field name.
+    #[error(
+        "argument `{argument}` of key `{key}` cannot become a Rust field: `{identifier}` is not an identifier"
+    )]
+    InvalidField {
+        /// The translation key that declares the argument.
+        key: String,
+        /// The argument name.
+        argument: String,
+        /// The field name derived from the argument.
+        identifier: String,
+    },
     /// Error originating from the `syn` crate when pretty-printing generated code.
     #[error("{0}")]
     Syn(String),
@@ -188,14 +221,16 @@ pub enum Error {
 /// One generated enum variant together with the properties of its fields.
 struct Variant {
     tokens: proc_macro2::TokenStream,
+    /// The `key` method's match arm for this variant.
+    key_arm: proc_macro2::TokenStream,
     /// Whether any field borrows from the deserialized input.
     borrows: bool,
     /// The comparison traits every field implements.
     comparisons: Comparisons,
 }
 
-/// Generates the enum variant for one translation, rejecting argument names
-/// that normalize to the same field.
+/// Generates the enum variant for one translation, rejecting names that are not
+/// identifiers and argument names that normalize to the same field.
 fn generate_variant(
     safe_key: &str,
     key: &str,
@@ -209,19 +244,18 @@ fn generate_variant(
         .map(|(name, typ)| (argument_to_rust_field_name(name), name, typ))
         .collect();
 
-    let duplicates: Vec<_> = fields
+    if let Some((field, _, _)) = fields
         .iter()
         .duplicates_by(|(safe_name, _, _)| safe_name)
-        .collect();
-
-    if let Some(first) = duplicates.first() {
-        let field = first.0.clone();
-        let arguments = duplicates
-            .into_iter()
-            .map(|(_, key, _)| (*key).clone())
+        .next()
+    {
+        let arguments = fields
+            .iter()
+            .filter(|(safe_name, _, _)| safe_name == field)
+            .map(|(_, name, _)| (*name).clone())
             .collect();
         return Err(Error::from(DuplicateFieldError {
-            field,
+            field: field.clone(),
             arguments,
             enum_variant: safe_key.to_string(),
             key: key.to_string(),
@@ -233,26 +267,37 @@ fn generate_variant(
     let fields: Vec<_> = fields
         .into_iter()
         .map(|(safe_name, name, typ)| {
-            let field_ident = format_ident!("{safe_name}");
+            let field_ident = parse_identifier(&safe_name).ok_or_else(|| Error::InvalidField {
+                key: key.to_string(),
+                argument: name.clone(),
+                identifier: safe_name,
+            })?;
             let typ = typ.into_rust_type();
             borrows |= typ.borrows;
             comparisons = comparisons.and(typ.comparisons);
             let typ = typ.tokens;
-            quote! {
+            Ok(quote! {
                 #[serde(rename = #name)]
                 #field_ident: #typ,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, Error>>()?;
 
-    let variant_name_ident = format_ident!("{safe_key}");
+    let variant_name_ident = parse_identifier(safe_key).ok_or_else(|| Error::InvalidVariant {
+        key: key.to_string(),
+        identifier: safe_key.to_string(),
+    })?;
     let tokens = quote! {
         #variant_name_ident {
             #(#fields)*
         },
     };
+    let key_arm = quote! {
+        Self::#variant_name_ident { .. } => #key,
+    };
     Ok(Variant {
         tokens,
+        key_arm,
         borrows,
         comparisons,
     })
@@ -265,9 +310,9 @@ fn generate_variant(
 ///
 /// # Errors
 ///
-/// Returns an error if translation keys or argument names would result in
-/// duplicate Rust identifiers, or if the generated code cannot be parsed by
-/// `syn` for pretty-printing.
+/// Returns an error if a translation key or argument name does not form a valid
+/// Rust identifier, if several of them form the same one, or if the generated
+/// code cannot be parsed by `syn` for pretty-printing.
 pub fn generate_translation_enum(translations: &model::Translations) -> Result<String, Error> {
     use itertools::Itertools;
 
@@ -279,42 +324,35 @@ pub fn generate_translation_enum(translations: &model::Translations) -> Result<S
         .collect();
 
     // Reject collisions before generating an ambiguous enum.
-    let duplicates: Vec<_> = enum_variant_names
+    if let Some((identifier, _, _)) = enum_variant_names
         .iter()
         .duplicates_by(|(safe_key, _, _)| safe_key)
-        .collect();
-
-    if let Some(first) = duplicates.first() {
-        let identifier = first.0.clone();
-        let keys = duplicates
-            .into_iter()
+        .next()
+    {
+        let keys = enum_variant_names
+            .iter()
+            .filter(|(safe_key, _, _)| safe_key == identifier)
             .map(|(_, key, _)| key.to_string())
             .collect();
-        return Err(DuplicateIdentifierError { identifier, keys }.into());
+        return Err(DuplicateIdentifierError {
+            identifier: identifier.clone(),
+            keys,
+        }
+        .into());
     }
 
     // Generate each variant, tracking what the enum as a whole can derive.
     let mut uses_lifetime = false;
     let mut comparisons = Comparisons::TOTAL;
     let mut enum_variants = Vec::with_capacity(enum_variant_names.len());
+    let mut enum_variant_keys = Vec::with_capacity(enum_variant_names.len());
     for (safe_key, key, translation) in &enum_variant_names {
         let variant = generate_variant(safe_key, key.as_ref(), translation)?;
         uses_lifetime |= variant.borrows;
         comparisons = comparisons.and(variant.comparisons);
         enum_variants.push(variant.tokens);
+        enum_variant_keys.push(variant.key_arm);
     }
-
-    // Build the reverse mapping from generated variants to translation keys.
-    let enum_variant_keys: Vec<_> = enum_variant_names
-        .iter()
-        .map(|(safe_key, key, _)| {
-            let variant_name_ident = format_ident!("{safe_key}");
-            let key = key.as_ref();
-            quote! {
-                Self::#variant_name_ident { .. } => #key,
-            }
-        })
-        .collect();
 
     // Introduce a lifetime only when at least one generated field borrows text.
     let generics: syn::Generics = if uses_lifetime {
@@ -373,6 +411,96 @@ mod tests {
     use color_eyre::eyre;
     use globetrotter_model::{self as model, diagnostics::Spanned};
     use similar_asserts::assert_eq as sim_assert_eq;
+
+    /// Generates the enum for keys with string arguments.
+    fn generate(keys: &[(&str, &[&str])]) -> Result<String, super::Error> {
+        let translations = keys.iter().map(|(key, arguments)| {
+            let translation = model::Translation {
+                arguments: arguments
+                    .iter()
+                    .map(|name| ((*name).to_string(), model::ArgumentType::String))
+                    .collect(),
+                ..model::Translation::default()
+            };
+            (Spanned::dummy((*key).to_string()), translation)
+        });
+        super::generate_translation_enum(&translations.collect())
+    }
+
+    /// An argument named like a keyword becomes a raw identifier and keeps its
+    /// name in the serialized data.
+    #[test_util::test]
+    fn keyword_arguments_become_raw_identifiers() -> eyre::Result<()> {
+        let code = generate(&[("file.kind", &["type"])])?;
+        assert!(
+            code.contains(r#"FileKind { #[serde(rename = "type")] r#type: &'a str }"#),
+            "{code}"
+        );
+        Ok(())
+    }
+
+    /// Names without a valid Rust form are errors that say where they come from.
+    #[test_util::test]
+    fn names_without_an_identifier_are_errors() {
+        for (key, arguments, want) in [
+            (
+                "404",
+                &[][..],
+                "key `404` cannot become a Rust enum variant: `404` is not an identifier",
+            ),
+            (
+                "what's new",
+                &[],
+                "key `what's new` cannot become a Rust enum variant: `What'snew` is not an identifier",
+            ),
+            (
+                "self",
+                &[],
+                "key `self` cannot become a Rust enum variant: `Self` is not an identifier",
+            ),
+            (
+                "a.b",
+                &["1st"],
+                "argument `1st` of key `a.b` cannot become a Rust field: `1_st` is not an identifier",
+            ),
+            (
+                "a.b",
+                &["name", "name\t"],
+                "argument `name\t` of key `a.b` cannot become a Rust field: `name\t` is not an identifier",
+            ),
+            (
+                "a.b",
+                &["type", "r#type"],
+                "argument `r#type` of key `a.b` cannot become a Rust field: `r#type` is not an identifier",
+            ),
+        ] {
+            let error = generate(&[(key, arguments)]).map_err(|err| err.to_string());
+            assert_eq!(error, Err(want.to_string()));
+        }
+    }
+
+    /// A collision names every key or argument involved, and only those.
+    #[test_util::test]
+    fn collisions_name_everything_involved() {
+        let keys: [(&str, &[&str]); 5] = [
+            ("a.b", &[]),
+            ("c.d", &[]),
+            ("a-b", &[]),
+            ("c-d", &[]),
+            ("a_b", &[]),
+        ];
+        assert_eq!(
+            generate(&keys).map_err(|err| err.to_string()),
+            Err("duplicate identifier `AB` (used by a.b, a-b, a_b)".to_string())
+        );
+        assert_eq!(
+            generate(&[("a.b", &["user-name", "user_name", "x"])]).map_err(|err| err.to_string()),
+            Err(
+                r#"a.b: duplicate field `user_name` used by arguments "user-name", "user_name" of variant `AB`"#
+                    .to_string()
+            )
+        );
+    }
 
     /// String arguments introduce a lifetime on the generated enum, and an
     /// `any` argument drops the ordering derives `serde_json::Value` lacks.

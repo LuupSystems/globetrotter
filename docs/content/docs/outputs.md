@@ -40,6 +40,10 @@ declared types, and a `key()` method that returns the full key:
 
 {{% example "quickstart/generated/translations.rs" %}}
 
+Every key and argument becomes a Rust identifier: `user.sign-in` becomes `UserSignIn`, and an argument
+named `type` becomes `r#type`. A name that cannot, such as the key `404`, is an error, as are two
+keys, or two arguments of one key, that become the same identifier.
+
 The enum serializes as its arguments, so it is the data a template engine renders with. A minimal
 lookup with [Handlebars](https://crates.io/crates/handlebars) and the JSON types of the
 [`globetrotter-model`](https://docs.rs/globetrotter-model) crate:
