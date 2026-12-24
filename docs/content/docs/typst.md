@@ -81,7 +81,7 @@ Add this output to the same `Outputs` builder used for Rust or JSON, then run th
 
 ```rust
 let outputs = Outputs::new()
-    .with_binding(Target::Typst, out_dir.join("translations.typ"));
+    .with_binding(Binding::new(Target::Typst, out_dir.join("translations.typ")));
 let config = Config::new("pdf")
     .with_languages([Language::En, Language::De])
     .with_template_engine(TemplateEngine::Handlebars)

@@ -24,8 +24,8 @@ use std::sync::Arc;
     strum::Display,
     strum::EnumString,
     strum::EnumIter,
-    strum::EnumMessage,
 )]
+#[cfg_attr(test, derive(strum::EnumMessage))]
 pub enum Target {
     /// TypeScript, abbreviated `ts`.
     #[strum(to_string = "typescript", serialize = "ts")]
@@ -36,6 +36,12 @@ pub enum Target {
     /// Typst.
     #[strum(to_string = "typst")]
     Typst,
+    /// Go, abbreviated `go`.
+    #[strum(to_string = "golang", serialize = "go")]
+    Golang,
+    /// Python, abbreviated `py`.
+    #[strum(to_string = "python", serialize = "py")]
+    Python,
 }
 
 impl Target {
@@ -44,30 +50,55 @@ impl Target {
         <Self as strum::IntoEnumIterator>::iter()
     }
 
-    /// Generates the target's bindings for a validated catalog.
+    /// The config option for the package or namespace of the generated file, if the
+    /// language has them.
+    pub(crate) fn namespace_option(self) -> Option<&'static str> {
+        match self {
+            Self::Golang => Some("package"),
+            Self::Typescript | Self::Rust | Self::Typst | Self::Python => None,
+        }
+    }
+
+    /// The name that code uses for `key` in the target's bindings, or `None` if it
+    /// uses the key itself.
+    pub(crate) fn generated_name(self, key: &str) -> Option<String> {
+        match self {
+            Self::Typescript | Self::Typst => None,
+            Self::Rust => Some(model::naming::rust_variant(key)),
+            Self::Golang => globetrotter_golang::NAMING.function_name(key),
+            Self::Python => globetrotter_python::NAMING.function_name(key),
+        }
+    }
+}
+
+impl config::Binding {
+    /// Generates the bindings for a validated catalog.
     fn generate(
-        self,
+        &self,
         translations: &model::Translations,
         settings: &Settings,
         languages: &[model::Language],
     ) -> Result<String, BindingError> {
-        match self {
+        let namespace = self.namespace.as_deref().unwrap_or_default();
+        match self.target {
             #[cfg(feature = "typescript")]
-            Self::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
+            Target::Typescript => Ok(globetrotter_typescript::generate_translations_type_export(
                 translations,
             )?),
             #[cfg(not(feature = "typescript"))]
-            Self::Typescript => Err(BindingError::Disabled(self)),
+            Target::Typescript => Err(BindingError::Disabled(self.target)),
             #[cfg(feature = "rust")]
-            Self::Rust => Ok(globetrotter_rust::generate_translation_enum(translations)?),
+            Target::Rust => Ok(globetrotter_rust::generate_translation_enum(translations)?),
             #[cfg(not(feature = "rust"))]
-            Self::Rust => Err(BindingError::Disabled(self)),
-            Self::Typst => Ok(globetrotter_typst::generate_module(
+            Target::Rust => Err(BindingError::Disabled(self.target)),
+            Target::Typst => Ok(globetrotter_typst::generate_module(
                 translations,
                 settings.template_engine.as_ref().map(AsRef::as_ref),
                 languages,
                 settings.strict,
             )?),
+            Target::Golang => Ok(globetrotter_golang::generate(translations, namespace)?),
+            Target::Python => Ok(globetrotter_python::generate(translations)?),
         }
     }
 }
@@ -89,6 +120,10 @@ pub enum BindingError {
     /// Generating the Typst module failed, such as on a missing strict translation.
     #[error(transparent)]
     Typst(#[from] globetrotter_typst::Error),
+
+    /// A name in the catalog or the config has no equivalent in the target.
+    #[error(transparent)]
+    Naming(#[from] model::naming::Error),
 
     /// The target's generator is not part of this build.
     #[error("this build of globetrotter lacks the `{0}` feature")]
@@ -113,10 +148,11 @@ impl Executor {
             let target = binding.target;
             // Generating is CPU-bound, so it runs off the async runtime.
             let code = tokio::task::spawn_blocking({
+                let binding = binding.clone();
                 let translations = Arc::clone(translations);
                 let settings = settings.clone();
                 let languages = languages.to_vec();
-                move || target.generate(&translations, &settings, &languages)
+                move || binding.generate(&translations, &settings, &languages)
             })
             .await
             .map_err(BindingError::from)

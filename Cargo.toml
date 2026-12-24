@@ -81,6 +81,7 @@ strip = true
 thiserror = "2"
 tracing = "0"
 itertools = "0"
+convert_case = "0.12.0"
 strum = { version = "0", features = ["derive"] }
 indoc = "2"
 
@@ -112,6 +113,8 @@ globetrotter = { path = "./crates/globetrotter/" }
 # `rayon` is on by default in the model, so every crate that wants it asks for it.
 globetrotter-model = { path = "./crates/globetrotter-model/", default-features = false }
 globetrotter-llm-judge = { path = "./crates/globetrotter-llm-judge/" }
+globetrotter-golang = { path = "./crates/globetrotter-golang/" }
+globetrotter-python = { path = "./crates/globetrotter-python/" }
 globetrotter-rust = { path = "./crates/globetrotter-rust/" }
 globetrotter-typescript = { path = "./crates/globetrotter-typescript/" }
 globetrotter-typst = { path = "./crates/globetrotter-typst/" }

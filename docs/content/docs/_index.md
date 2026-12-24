@@ -15,8 +15,8 @@ install, a catalog, a config and the files it writes. These pages go further:
   keys, outputs, and several builds in one repository.
 - **[Translation files]({{< ref "translations.md" >}})** — keys, languages, typed arguments,
   formatting and comments.
-- **[Generated outputs]({{< ref "outputs.md" >}})** — what the JSON and the TypeScript and Rust
-  bindings hold, and how an application uses them.
+- **[Generated outputs]({{< ref "outputs.md" >}})** — what the JSON and the bindings for each
+  language hold, and how an application uses them.
 - **[Typst documents]({{< ref "typst.md" >}})** — the Typst module and the package that renders it.
 - **[Linting]({{< ref "linting.md" >}})** — every catalog check and how to turn one off.
 - **[Unused keys and translation calls]({{< ref "usages.md" >}})** — checking the application's

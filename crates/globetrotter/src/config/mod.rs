@@ -351,10 +351,11 @@ mod tests {
     }
 
     /// Every target takes a path or a list of paths, under its name or its short
-    /// form, and TypeScript also a mapping.
+    /// form, Go a mapping with its package, and TypeScript also a mapping.
     /// Every path counts, also when an output appears under two names.
     #[test_util::test]
     fn parses_bindings() -> eyre::Result<()> {
+        use super::v1::{Binding, Outputs};
         use crate::target::Target;
 
         let raw = indoc::indoc! {"
@@ -370,6 +371,7 @@ mod tests {
                   type: [./out/a.ts, ./out/b.ts]
                   dts: ./out/c.ts
                 typst: [./out/a.typ, ./out/b.typ]
+                go: { path: ./out/translations.go, package: main }
         "};
         let mut diagnostics = vec![];
         let configs = super::from_str(raw, std::path::Path::new("."), (), None, &mut diagnostics)?;
@@ -377,17 +379,17 @@ mod tests {
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(outputs.json.len(), 2);
-        sim_assert_eq!(
-            have: outputs.bindings,
-            want: super::v1::Outputs::new()
-                .with_binding(Target::Rust, "./out/translations.rs")
-                .with_binding(Target::Typescript, "./out/a.ts")
-                .with_binding(Target::Typescript, "./out/b.ts")
-                .with_binding(Target::Typescript, "./out/c.ts")
-                .with_binding(Target::Typst, "./out/a.typ")
-                .with_binding(Target::Typst, "./out/b.typ")
-                .bindings
-        );
+        let expected = Outputs::new()
+            .with_binding(Binding::new(Target::Rust, "./out/translations.rs"))
+            .with_binding(Binding::new(Target::Typescript, "./out/a.ts"))
+            .with_binding(Binding::new(Target::Typescript, "./out/b.ts"))
+            .with_binding(Binding::new(Target::Typescript, "./out/c.ts"))
+            .with_binding(Binding::new(Target::Typst, "./out/a.typ"))
+            .with_binding(Binding::new(Target::Typst, "./out/b.typ"))
+            .with_binding(
+                Binding::new(Target::Golang, "./out/translations.go").with_namespace("main"),
+            );
+        sim_assert_eq!(have: outputs.bindings, want: expected.bindings);
         Ok(())
     }
 

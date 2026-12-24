@@ -140,7 +140,7 @@ inputs:
 
 ## Outputs
 
-Each output takes one path or a list of paths:
+Each output takes one path or a list of paths, and Go also the package of the file:
 
 ```yaml
 outputs:
@@ -156,6 +156,12 @@ outputs:
 
   # A Typst module for the Typst runtime package.
   typst: ./generated/translations.typ
+
+  # A Go file and a Python module with one function per key.
+  golang:
+    path: ./translations/translations.go
+    package: translations
+  python: ./generated/translations.py
 ```
 
 Every output needs a file of its own. A JSON path without `{{language}}`, its only placeholder, works

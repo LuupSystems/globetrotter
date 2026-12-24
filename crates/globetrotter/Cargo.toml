@@ -148,6 +148,8 @@ globetrotter-model.workspace = true
 globetrotter-typescript = { workspace = true, optional = true }
 globetrotter-rust = { workspace = true, optional = true }
 globetrotter-typst.workspace = true
+globetrotter-golang.workspace = true
+globetrotter-python.workspace = true
 
 # optional: LLM-judged translation-consistency review
 globetrotter-llm-judge = { workspace = true, optional = true }

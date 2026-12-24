@@ -321,7 +321,7 @@ fn merge_expression(
         }
     })?;
     references.literals.extend(parsed.literals);
-    references.identifiers.extend(parsed.identifiers);
+    references.names.extend(parsed.names);
     for mut dynamic in parsed.dynamic {
         dynamic.span = attribute.original_span(dynamic.span)?;
         references.dynamic.push(dynamic);

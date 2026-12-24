@@ -73,8 +73,10 @@ constant, a lookup table or a branch. Comments, documentation, types and regular
 count. A key with no such literal in its config's roots is reported as potentially unused, since the
 scan does not prove that code runs.
 
-The variants of a configured Rust output count as uses of their keys, since deleting the key would
-break the code that names them. Generated files themselves do not keep keys alive.
+A variant of a configured Rust output and a call of a function from a configured Go or Python output
+count as uses of their keys, since deleting the key would break that code. The match is by name: a
+call of another function with the same name counts too, and a function imported under another name
+does not. Generated files themselves do not keep keys alive.
 
 When several configs read the same catalog section, one finding names every config it applies to.
 A key unused by one config may still be used by another, perhaps under another prefix, so check all

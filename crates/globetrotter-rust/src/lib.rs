@@ -1,7 +1,7 @@
 //! Rust bindings code generation for globetrotter translations.
 
 use convert_case::{Case, Casing};
-use globetrotter_model as model;
+use globetrotter_model::{self as model, naming::rust_variant};
 use quote::quote;
 use syn::ext::IdentExt;
 
@@ -22,14 +22,6 @@ pub fn preamble() -> String {
 fn argument_to_rust_field_name(name: &str) -> String {
     let field_name = name.replace(' ', "").replace(['-', '.'], "_");
     field_name.to_case(Case::Snake)
-}
-
-/// The Rust enum variant identifier generated for a translation key, e.g.
-/// `translation.greeting` becomes `TranslationGreeting`.
-#[must_use]
-pub fn key_to_rust_enum_variant(key: &str) -> String {
-    let variant_name = key.replace(' ', "").replace(['-', '.'], "_");
-    variant_name.to_case(Case::UpperCamel)
 }
 
 /// Parses `name` as a Rust identifier, using the raw form for keywords.
@@ -315,7 +307,7 @@ pub fn generate_translation_enum(translations: &model::Translations) -> Result<S
     let enum_variant_names: Vec<_> = translations
         .0
         .iter()
-        .map(|(key, translation)| (key_to_rust_enum_variant(key.as_ref()), key, translation))
+        .map(|(key, translation)| (rust_variant(key.as_ref()), key, translation))
         .collect();
 
     // Reject collisions before generating an ambiguous enum.

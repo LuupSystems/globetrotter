@@ -218,7 +218,7 @@ pub fn parse_input<F>(
     }
 }
 
-/// Parses a field that holds one path or glob pattern, or a sequence of them.
+/// Parses a field that holds one path, or a sequence of them.
 ///
 /// `field` names the field in the error message.
 ///
@@ -238,7 +238,7 @@ fn parse_patterns(
                 let text = pattern
                     .as_str()
                     .ok_or_else(|| ConfigError::UnexpectedType {
-                        message: format!("{field} entries must be paths or glob patterns"),
+                        message: format!("{field} entries must be paths"),
                         expected: vec![Kind::String],
                         found: pattern.kind(),
                         span: pattern.span().into(),
@@ -287,27 +287,48 @@ pub fn expect_mapping(value: &yaml_spanned::Spanned<Value>) -> Result<&Mapping, 
         })
 }
 
-/// Parses one target's section, a path or a list of paths, into a binding per
-/// path.
+/// Parses one target's section into a binding per path.
 ///
+/// The section is a path or a list of paths.
+/// For a language with packages or namespaces, it is a mapping that also names
+/// the one of the generated file.
 /// TypeScript also takes a mapping that names the paths `type`, `interface` or
 /// `dts`.
 ///
 /// # Errors
 ///
-/// Returns an error if the section has another shape or an unknown key.
+/// Returns an error if the section has another shape, an unknown key or a missing
+/// one.
 fn parse_bindings(
     target: Target,
     value: &yaml_spanned::Spanned<Value>,
 ) -> Result<Vec<Binding>, ConfigError> {
     let field = format!("`{target}` output");
-    let paths = match (target, value.as_ref()) {
-        (Target::Typescript, Value::Mapping(mapping)) => {
-            reject_unknown_keys(
-                "`typescript` option",
-                mapping,
-                &["type", "interface", "dts"],
-            )?;
+    let option = format!("`{target}` option");
+    let mut namespace = None;
+    let paths = match (value.as_ref(), target.namespace_option()) {
+        (Value::Mapping(mapping), Some(namespace_option)) => {
+            reject_unknown_keys(&option, mapping, &["path", namespace_option])?;
+            let required = |key: &str| {
+                mapping.get(key).ok_or_else(|| ConfigError::MissingKey {
+                    key: key.to_string(),
+                    message: format!("the {field} needs a `{key}`"),
+                    span: value.span().into(),
+                })
+            };
+            namespace = Some(parse::<String>(required(namespace_option)?)?.into_inner());
+            parse_patterns(required("path")?, &field)?
+        }
+        (other, Some(namespace_option)) => {
+            return Err(ConfigError::UnexpectedType {
+                message: format!("the {field} needs a `path` and a `{namespace_option}`"),
+                expected: vec![Kind::Mapping],
+                found: other.kind(),
+                span: value.span().into(),
+            });
+        }
+        (Value::Mapping(mapping), None) if target == Target::Typescript => {
+            reject_unknown_keys(&option, mapping, &["type", "interface", "dts"])?;
             mapping
                 .values()
                 .map(|paths| parse_patterns(paths, &field))
@@ -321,6 +342,7 @@ fn parse_bindings(
         .map(|path| Binding {
             target,
             path: path.into_inner().into(),
+            namespace: namespace.clone(),
         })
         .collect())
 }
@@ -781,6 +803,26 @@ pub struct Binding {
     pub target: Target,
     /// The path of the generated file.
     pub path: PathBuf,
+    /// The package or namespace of the generated file, for a language that has them.
+    pub namespace: Option<String>,
+}
+
+impl Binding {
+    /// Creates a binding for `target` at the given path.
+    pub fn new(target: Target, path: impl Into<PathBuf>) -> Self {
+        Self {
+            target,
+            path: path.into(),
+            namespace: None,
+        }
+    }
+
+    /// Sets the package or namespace, which Go files need.
+    #[must_use]
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
+        self.namespace = Some(namespace.into());
+        self
+    }
 }
 
 /// The set of outputs to generate for a single configuration.
@@ -806,13 +848,10 @@ impl Outputs {
         self
     }
 
-    /// Adds a file with bindings for `target`.
+    /// Adds a file with bindings.
     #[must_use]
-    pub fn with_binding(mut self, target: Target, path: impl Into<PathBuf>) -> Self {
-        self.bindings.push(Binding {
-            target,
-            path: path.into(),
-        });
+    pub fn with_binding(mut self, binding: Binding) -> Self {
+        self.bindings.push(binding);
         self
     }
 

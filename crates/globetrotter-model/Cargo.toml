@@ -52,6 +52,10 @@ toml-span = { version = "0", features = ["reporting", "serde"] }
 codespan-reporting.workspace = true
 indoc.workspace = true
 
+# Names in generated bindings
+convert_case.workspace = true
+itertools.workspace = true
+
 # Template engines to validate templates
 handlebars.workspace = true
 
