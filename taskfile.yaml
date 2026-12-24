@@ -146,13 +146,18 @@ tasks:
       - rm -rf examples/example-csharp/bin examples/example-csharp/obj
       - rm -rf examples/example-csharp/tests/bin examples/example-csharp/tests/obj
       - rm -rf examples/example-dart/.dart_tool examples/example-dart/lib/generated
+      - rm -rf examples/example-elixir/_build examples/example-elixir/deps
+      - rm -rf examples/example-elixir/lib/generated examples/example-elixir/priv/translations
       - rm -rf examples/example-golang/translations
       - rm -rf examples/example-java/src/main/java/example/generated
       - rm -rf examples/example-java/src/main/resources/translations examples/example-java/target
       - rm -rf examples/example-kotlin/src/main/kotlin/generated
       - rm -rf examples/example-kotlin/src/main/resources/translations examples/example-kotlin/build
       - rm -rf examples/example-kotlin/.gradle examples/example-kotlin/.kotlin
+      - rm -rf examples/example-lua/generated examples/example-lua/lua_modules
+      - rm -rf examples/example-php/src/Generated examples/example-php/vendor
       - rm -rf examples/example-python/generated examples/example-python/.venv
+      - rm -rf examples/example-ruby/lib/generated examples/example-ruby/vendor
       - rm -rf examples/example-swift/.build
       - rm -rf examples/example-swift/Sources/Example/Generated
       - rm -rf examples/example-swift/Sources/Example/Resources
@@ -278,6 +283,17 @@ tasks:
       - dart analyze --fatal-infos
       - dart test
 
+  example:elixir:
+    desc: "generate, lint, and test the Elixir example (requires elixir and erlang)"
+    dir: examples/example-elixir
+    cmds:
+      - rm -rf lib/generated priv/translations
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - mix local.hex --force --if-missing
+      - mix deps.get --check-locked
+      - mix test --warnings-as-errors
+
   example:golang:
     desc: "generate, lint, and test the Go example (requires go)"
     dir: examples/example-golang
@@ -305,6 +321,26 @@ tasks:
       - "{{.GLOBETROTTER}} lint --color never"
       - gradle --no-daemon --console=plain test
 
+  example:lua:
+    desc: "generate, lint, and test the Lua example (requires lua and luarocks)"
+    dir: examples/example-lua
+    cmds:
+      - rm -rf generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - luarocks install --tree lua_modules --deps-only example-dev-1.rockspec
+      - eval "$(luarocks --tree lua_modules path)" && lua test.lua
+
+  example:php:
+    desc: "generate, lint, and test the PHP example (requires php and composer)"
+    dir: examples/example-php
+    cmds:
+      - rm -rf src/Generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - composer install --no-interaction --no-progress
+      - vendor/bin/phpunit tests
+
   example:python:
     desc: "generate, lint, type-check, and test the Python example (requires uv)"
     dir: examples/example-python
@@ -314,6 +350,18 @@ tasks:
       - "{{.GLOBETROTTER}} lint --color never"
       - uv run --locked mypy
       - uv run --locked test_i18n.py
+
+  example:ruby:
+    desc: "generate, lint, and test the Ruby example (requires ruby)"
+    dir: examples/example-ruby
+    cmds:
+      - rm -rf lib/generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - bundle config set --local path vendor/bundle
+      - bundle config set --local frozen true
+      - bundle install
+      - bundle exec ruby test/texts_test.rb
 
   example:swift:
     desc: "generate, lint, and test the Swift example (requires swift)"

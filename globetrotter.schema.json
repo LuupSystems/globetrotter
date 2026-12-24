@@ -339,6 +339,30 @@
         "zig": {
           "description": "A Zig file with one function per key.",
           "$ref": "#/definitions/paths"
+        },
+        "php": {
+          "description": "A PHP class with one static function per key, named like its file.",
+          "$ref": "#/definitions/namespaceOutputs"
+        },
+        "ruby": {
+          "description": "A Ruby module with one method per key.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "rb": {
+          "description": "Alias for `ruby`.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "elixir": {
+          "description": "An Elixir module with one function per key.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "ex": {
+          "description": "Alias for `elixir`.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "lua": {
+          "description": "A Lua module with one function per key.",
+          "$ref": "#/definitions/paths"
         }
       }
     },
@@ -418,6 +442,23 @@
         "package": {
           "type": "string",
           "description": "The package that the generated file belongs to."
+        }
+      }
+    },
+    "moduleOutputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "module"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/paths"
+        },
+        "module": {
+          "type": "string",
+          "description": "The name of the generated module."
         }
       }
     },

@@ -29,7 +29,9 @@
 
 Write each translation once, in a TOML catalog. `globetrotter` turns it into runtime JSON for every
 locale and typed bindings, so the compiler checks every key and argument while the text stays data
-the application loads at runtime.
+the application loads at runtime. There are bindings for TypeScript, Rust, C++, C#, Dart, Elixir, Go,
+Java, Kotlin, Lua, PHP, Python, Ruby, Swift, Typst and Zig, each with a tested
+[example](https://github.com/LuupSystems/globetrotter/tree/main/examples).
 
 Good for:
 
@@ -43,8 +45,6 @@ Not for:
 
 - **Rendering text:** the application renders each template with the engine it already uses, such
   as Handlebars.
-- **Bindings for every language:** there are generators for TypeScript, Rust, Go, Python, Java, Kotlin,
-  C#, C++, Swift, Dart, Zig and Typst.
 
 ## Install
 

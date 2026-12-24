@@ -1130,12 +1130,16 @@ dependencies = [
  "globetrotter-cpp",
  "globetrotter-csharp",
  "globetrotter-dart",
+ "globetrotter-elixir",
  "globetrotter-golang",
  "globetrotter-java",
  "globetrotter-kotlin",
  "globetrotter-llm-judge",
+ "globetrotter-lua",
  "globetrotter-model",
+ "globetrotter-php",
  "globetrotter-python",
+ "globetrotter-ruby",
  "globetrotter-rust",
  "globetrotter-swift",
  "globetrotter-typescript",
@@ -1249,7 +1253,11 @@ dependencies = [
 name = "globetrotter-elixir"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1308,7 +1316,11 @@ dependencies = [
 name = "globetrotter-lua"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1337,7 +1349,11 @@ dependencies = [
 name = "globetrotter-php"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]
@@ -1355,7 +1371,11 @@ dependencies = [
 name = "globetrotter-ruby"
 version = "0.0.18"
 dependencies = [
- "serde",
+ "color-eyre",
+ "globetrotter-model",
+ "indoc",
+ "similar-asserts",
+ "test-util",
 ]
 
 [[package]]

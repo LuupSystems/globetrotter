@@ -26,12 +26,14 @@ keywords = [
 [lints]
 workspace = true
 
-[features]
-serde = ["dep:serde"]
-
 [package.metadata.docs.rs]
-all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-serde = { workspace = true, optional = true }
+globetrotter-model.workspace = true
+indoc.workspace = true
+
+[dev-dependencies]
+color-eyre.workspace = true
+similar-asserts.workspace = true
+test-util.workspace = true

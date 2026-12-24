@@ -157,6 +157,10 @@ globetrotter-swift.workspace = true
 globetrotter-dart.workspace = true
 globetrotter-cpp.workspace = true
 globetrotter-zig.workspace = true
+globetrotter-php.workspace = true
+globetrotter-ruby.workspace = true
+globetrotter-elixir.workspace = true
+globetrotter-lua.workspace = true
 
 # optional: LLM-judged translation-consistency review
 globetrotter-llm-judge = { workspace = true, optional = true }

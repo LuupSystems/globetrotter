@@ -63,6 +63,18 @@ pub enum Target {
     /// Zig.
     #[strum(to_string = "zig")]
     Zig,
+    /// PHP.
+    #[strum(to_string = "php")]
+    Php,
+    /// Ruby, abbreviated `rb`.
+    #[strum(to_string = "ruby", serialize = "rb")]
+    Ruby,
+    /// Elixir, abbreviated `ex`.
+    #[strum(to_string = "elixir", serialize = "ex")]
+    Elixir,
+    /// Lua.
+    #[strum(to_string = "lua")]
+    Lua,
 }
 
 impl Target {
@@ -76,14 +88,16 @@ impl Target {
     pub(crate) fn namespace_option(self) -> Option<&'static str> {
         match self {
             Self::Golang | Self::Java | Self::Kotlin => Some("package"),
-            Self::Csharp | Self::Cpp => Some("namespace"),
+            Self::Csharp | Self::Cpp | Self::Php => Some("namespace"),
+            Self::Ruby | Self::Elixir => Some("module"),
             Self::Typescript
             | Self::Rust
             | Self::Typst
             | Self::Python
             | Self::Swift
             | Self::Dart
-            | Self::Zig => None,
+            | Self::Zig
+            | Self::Lua => None,
         }
     }
 
@@ -102,6 +116,10 @@ impl Target {
             Self::Dart => globetrotter_dart::NAMING.function_name(key),
             Self::Cpp => globetrotter_cpp::NAMING.function_name(key),
             Self::Zig => globetrotter_zig::NAMING.function_name(key),
+            Self::Php => globetrotter_php::NAMING.function_name(key),
+            Self::Ruby => globetrotter_ruby::NAMING.function_name(key),
+            Self::Elixir => globetrotter_elixir::NAMING.function_name(key),
+            Self::Lua => globetrotter_lua::NAMING.function_name(key),
         }
     }
 }
@@ -151,6 +169,10 @@ impl config::Binding {
             Target::Dart => Ok(globetrotter_dart::generate(translations)?),
             Target::Cpp => Ok(globetrotter_cpp::generate(translations, namespace)?),
             Target::Zig => Ok(globetrotter_zig::generate(translations)?),
+            Target::Php => Ok(globetrotter_php::generate(translations, namespace, class)?),
+            Target::Ruby => Ok(globetrotter_ruby::generate(translations, namespace)?),
+            Target::Elixir => Ok(globetrotter_elixir::generate(translations, namespace)?),
+            Target::Lua => Ok(globetrotter_lua::generate(translations)?),
         }
     }
 }
