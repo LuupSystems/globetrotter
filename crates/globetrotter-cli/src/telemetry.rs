@@ -41,6 +41,23 @@ pub struct LoggingOptions {
     pub color_choice: Option<termcolor::ColorChoice>,
 }
 
+impl LoggingOptions {
+    /// Resolves the color choice for `stream`, so that the rules are the same for
+    /// everything the CLI prints.
+    ///
+    /// Without an explicit choice, that depends on whether `stream` is a terminal
+    /// and on variables such as `NO_COLOR` and `TERM`, as in clap's help text.
+    pub fn color_choice(&self, stream: &impl anstream::stream::RawStream) -> ColorChoice {
+        match self.color_choice {
+            None | Some(ColorChoice::Auto) => match anstream::AutoStream::choice(stream) {
+                anstream::ColorChoice::Never => ColorChoice::Never,
+                _ => ColorChoice::Always,
+            },
+            Some(color_choice) => color_choice,
+        }
+    }
+}
+
 impl std::str::FromStr for LogFormat {
     type Err = eyre::Report;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -55,7 +72,6 @@ impl std::str::FromStr for LogFormat {
 
 /// Installs the process-wide tracing subscriber.
 ///
-/// Returns the selected format and whether ANSI color is enabled.
 /// A `RUST_LOG` filter replaces `log_level`.
 /// An empty one is ignored, and an invalid one is reported to stderr and
 /// ignored.
@@ -67,8 +83,8 @@ impl std::str::FromStr for LogFormat {
 pub fn setup_logging(
     log_level: Option<tracing::metadata::Level>,
     log_format: Option<LogFormat>,
-    color_choice: ColorChoice,
-) -> eyre::Result<(LogFormat, bool)> {
+    use_color: bool,
+) -> eyre::Result<()> {
     // `RUST_LOG` replaces the default directive unless it is unset or empty.
     let default_log_level = log_level.unwrap_or(tracing::metadata::Level::INFO);
     let filter = tracing_subscriber::filter::EnvFilter::builder()
@@ -82,13 +98,7 @@ pub fn setup_logging(
         }
     };
 
-    // Resolve the output format and whether it may emit ANSI escapes.
     let log_format = log_format.unwrap_or(LogFormat::PrettyCompact);
-    let use_color = match color_choice {
-        ColorChoice::Always | ColorChoice::AlwaysAnsi => true,
-        ColorChoice::Never => false,
-        ColorChoice::Auto => std::io::IsTerminal::is_terminal(&std::io::stdout()),
-    };
 
     // Build each supported formatting layer; JSON events never have colors.
     let fmt_layer_pretty = tracing_subscriber::fmt::Layer::new()
@@ -126,5 +136,5 @@ pub fn setup_logging(
         })
         .with(env_filter);
     tracing::subscriber::set_global_default(subscriber)?;
-    Ok((log_format, use_color))
+    Ok(())
 }

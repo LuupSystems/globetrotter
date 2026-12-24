@@ -1183,6 +1183,7 @@ dependencies = [
 name = "globetrotter-cli"
 version = "0.0.18"
 dependencies = [
+ "anstream",
  "clap",
  "codespan-reporting",
  "color-eyre",

@@ -40,7 +40,8 @@ The options every command takes:
 - {{< def "flag-cache-dir" >}}--cache-dir <DIR>{{< /def >}}: where cached data, such as
   LLM verdicts, is kept; `GLOBETROTTER_CACHE_DIR` sets it too.
 - {{< def "flag-color" >}}--color <CHOICE>{{< /def >}}: `always`, `never` or `auto`;
-  `GLOBETROTTER_COLOR` sets it too.
+  `GLOBETROTTER_COLOR` sets it too. `auto`, the default, uses colors only in a terminal, and not when
+  `NO_COLOR` is set or `TERM` is `dumb`.
 - {{< def "flag-log" >}}--log <LEVEL>{{< /def >}} and `--log-format <FORMAT>`: the log level
   unless `RUST_LOG` is set, and `pretty`, `pretty-compact` or `json` logs.
 

@@ -71,6 +71,7 @@ struct KeySpans<'a> {
 ///
 /// A note diagnostic is passed to `emit` for every flagged language as its
 /// verdict arrives. The returned [`Stats`] describe the complete run.
+/// With `use_color`, its message shows the confidence in color.
 ///
 /// Keys that suppress the `llm-drift` code via their `allow` list, and keys
 /// with fewer than two languages, are skipped.
@@ -83,6 +84,7 @@ pub async fn stream(
     judge: &Judge,
     translations: &Translations,
     progress: &dyn globetrotter_llm_judge::Progress,
+    use_color: bool,
     emit: &mut dyn FnMut(Diagnostic<FileId>),
 ) -> Result<Stats, Error> {
     let mut inputs: Vec<KeyInput<'_>> = Vec::new();
@@ -128,7 +130,7 @@ pub async fn stream(
 
     judge
         .judge(&inputs, progress, &mut |finding| {
-            if let Some(diagnostic) = diagnostic_for(&spans, &finding) {
+            if let Some(diagnostic) = diagnostic_for(&spans, &finding, use_color) {
                 emit(diagnostic);
             }
         })
@@ -139,11 +141,14 @@ pub async fn stream(
 /// is sure (≥ 80%), yellow when middling (≥ 50%), dimmed below that, so likely
 /// real drift stands out when scanning many notes.
 ///
-/// Colors go through [`colored`]'s global control, so `--color=never` (or a
-/// non-terminal) yields plain text.
-fn confidence_badge(confidence: f64) -> String {
+/// It is plain text without `use_color`, and also when [`colored`]'s global
+/// control turns colors off for the progress output.
+fn confidence_badge(confidence: f64, use_color: bool) -> String {
     use colored::Colorize;
     let percent = format!("{:.0}% confident", confidence * 100.0);
+    if !use_color {
+        return percent;
+    }
     let badge = if confidence >= 0.8 {
         percent.red()
     } else if confidence >= 0.5 {
@@ -162,7 +167,8 @@ impl crate::executor::Executor {
         judge: &Judge,
         translations: &std::sync::Arc<Translations>,
     ) -> Result<(), crate::error::Error> {
-        let bar = judge_progress_bar();
+        let use_color = self.diagnostic_printer.use_color;
+        let bar = judge_progress_bar(use_color);
         let progress = BarProgress(bar.clone());
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Diagnostic<FileId>>();
 
@@ -173,18 +179,24 @@ impl crate::executor::Executor {
             let mut sink = |diagnostic| {
                 let _ = tx.send(diagnostic);
             };
-            stream(judge, translations.as_ref(), &progress, &mut sink).await
+            stream(
+                judge,
+                translations.as_ref(),
+                &progress,
+                use_color,
+                &mut sink,
+            )
+            .await
         };
         let drain_future = async {
-            // In a terminal, print findings above the live bar; otherwise the
-            // bar is hidden (and would swallow `println`), so emit normally.
-            let interactive = std::io::IsTerminal::is_terminal(&std::io::stderr());
+            // Print findings above the live bar unless it is hidden, since a
+            // hidden bar would swallow them.
             while let Some(diagnostic) = rx.recv().await {
-                if interactive {
+                if bar.is_hidden() {
+                    self.diagnostic_printer.emit(&diagnostic).await?;
+                } else {
                     let rendered = self.diagnostic_printer.render(&diagnostic).await?;
                     bar.println(rendered.trim_end());
-                } else {
-                    self.diagnostic_printer.emit(&diagnostic).await?;
                 }
             }
             Ok::<_, crate::error::Error>(())
@@ -206,19 +218,18 @@ impl crate::executor::Executor {
     }
 }
 
-/// Builds a key-counting progress bar hidden when stderr is not a terminal.
-fn judge_progress_bar() -> indicatif::ProgressBar {
-    use std::io::IsTerminal;
+/// Builds a key-counting progress bar on stderr, which hides itself if stderr is
+/// not a terminal.
+fn judge_progress_bar(use_color: bool) -> indicatif::ProgressBar {
     let bar = indicatif::ProgressBar::new(0);
-    if std::io::stderr().is_terminal() {
-        let style = indicatif::ProgressStyle::with_template(
-            "{spinner:.cyan} llm-judge: judging {bar:30.cyan/blue} {pos}/{len} keys ({eta})",
-        )
-        .unwrap_or_else(|_| indicatif::ProgressStyle::default_bar());
-        bar.set_style(style);
+    let template = if use_color {
+        "{spinner:.cyan} llm-judge: judging {bar:30.cyan/blue} {pos}/{len} keys ({eta})"
     } else {
-        bar.set_draw_target(indicatif::ProgressDrawTarget::hidden());
-    }
+        "{spinner} llm-judge: judging {bar:30} {pos}/{len} keys ({eta})"
+    };
+    let style = indicatif::ProgressStyle::with_template(template)
+        .unwrap_or_else(|_| indicatif::ProgressStyle::default_bar());
+    bar.set_style(style);
     bar.enable_steady_tick(std::time::Duration::from_millis(120));
     bar
 }
@@ -228,6 +239,7 @@ fn judge_progress_bar() -> indicatif::ProgressBar {
 fn diagnostic_for(
     spans: &HashMap<&str, KeySpans<'_>>,
     finding: &globetrotter_llm_judge::Finding,
+    use_color: bool,
 ) -> Option<Diagnostic<FileId>> {
     let key_spans = spans.get(finding.key.as_str())?;
 
@@ -246,7 +258,7 @@ fn diagnostic_for(
                 "`{}`: `{}` may tell users something different ({}): {}",
                 finding.key,
                 finding.language,
-                confidence_badge(finding.confidence),
+                confidence_badge(finding.confidence, use_color),
                 finding.problem
             ))
             .with_labels(vec![label]),

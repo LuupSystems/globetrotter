@@ -20,6 +20,7 @@ use globetrotter::{
     progress::print_line,
 };
 use std::path::PathBuf;
+use termcolor::ColorChoice;
 
 #[cfg(target_env = "musl")]
 #[global_allocator]
@@ -46,26 +47,10 @@ impl Globetrotter {
     /// # Errors
     ///
     /// Returns an error if configuration files cannot be loaded or parsed.
-    pub async fn new(options: options::Options) -> eyre::Result<Self> {
-        let color_choice = options
-            .logging
-            .color_choice
-            .unwrap_or(termcolor::ColorChoice::Auto);
-
-        // An explicit `--color` must also govern `colored`-styled strings
-        // (progress paths, the judge's confidence badge), which otherwise only
-        // follow the crate's own terminal detection; `Auto` keeps that
-        // detection.
-        match color_choice {
-            termcolor::ColorChoice::Always | termcolor::ColorChoice::AlwaysAnsi => {
-                colored::control::set_override(true);
-            }
-            termcolor::ColorChoice::Never => colored::control::set_override(false),
-            termcolor::ColorChoice::Auto => {}
-        }
-
-        let diagnostic_printer = DiagnosticsPrinter::new(color_choice);
-
+    pub async fn new(
+        options: options::Options,
+        diagnostic_printer: DiagnosticsPrinter,
+    ) -> eyre::Result<Self> {
         let mut config_file_paths = futures::stream::iter(&options.config_paths)
             .map(|config_path| async move {
                 let config_path = tokio::fs::canonicalize(&config_path)
@@ -184,24 +169,29 @@ impl Globetrotter {
 
 #[tokio::main]
 async fn main() -> eyre::Result<std::process::ExitCode> {
-    color_eyre::install()?;
-
     let start = std::time::Instant::now();
     let mut options = options::Options::parse();
 
-    let color_choice = options
-        .logging
-        .color_choice
-        .unwrap_or(termcolor::ColorChoice::Auto);
+    // Diagnostics and the final error go to stderr.
+    let color_choice = options.logging.color_choice(&std::io::stderr());
+    let mut error_report = color_eyre::config::HookBuilder::default();
+    if color_choice == ColorChoice::Never {
+        error_report = error_report.theme(color_eyre::config::Theme::new());
+    }
+    error_report.install()?;
+    let diagnostic_printer = DiagnosticsPrinter::new(color_choice);
 
+    // Progress and logs go to stdout.
+    let use_color = options.logging.color_choice(&std::io::stdout()) != ColorChoice::Never;
+    colored::control::set_override(use_color);
     telemetry::setup_logging(
         options.logging.log_level,
         options.logging.log_format,
-        color_choice,
+        use_color,
     )?;
 
     let command = options.command.take();
-    let globetrotter = Globetrotter::new(options).await?;
+    let globetrotter = Globetrotter::new(options, diagnostic_printer).await?;
     let exit_code = match command {
         None => {
             globetrotter.execute().await?;

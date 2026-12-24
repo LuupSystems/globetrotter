@@ -73,6 +73,7 @@ color-eyre.workspace = true
 indoc.workspace = true
 
 # colors and diagnostics
+anstream = "1"
 termcolor = "1"
 colored = "3"
 codespan-reporting.workspace = true
