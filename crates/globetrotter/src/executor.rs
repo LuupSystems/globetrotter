@@ -670,7 +670,7 @@ impl Executor {
                 let (input, path) = input?;
                 self.read_source_file(input, path).await
             })
-            .buffer_unordered(16)
+            .buffered(16)
             .and_then(|file| async {
                 // Parsing is CPU-bound, so it runs off the async runtime.
                 let base_dir = config_file.config_dir.clone();
