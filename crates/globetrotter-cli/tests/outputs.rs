@@ -190,14 +190,11 @@ fn repeated_languages_are_one_output() -> eyre::Result<()> {
     assert!(result.status.success(), "{stdout}");
     let english = Path::new("out").join("en.json").display().to_string();
     assert_eq!(stdout.matches(&english).count(), 1, "{stdout}");
-    #[cfg(feature = "typst")]
-    {
-        let typst = std::fs::read_to_string(root.join("out/t.typ"))?;
-        assert!(
-            typst.contains(r#"#let languages = ("en", "de")"#),
-            "{typst}"
-        );
-        assert_eq!(typst.matches(r#""en": ("#).count(), 1, "{typst}");
-    }
+    let typst = std::fs::read_to_string(root.join("out/t.typ"))?;
+    assert!(
+        typst.contains(r#"#let languages = ("en", "de")"#),
+        "{typst}"
+    );
+    assert_eq!(typst.matches(r#""en": ("#).count(), 1, "{typst}");
     Ok(())
 }

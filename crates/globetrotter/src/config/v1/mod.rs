@@ -2,11 +2,13 @@
 
 use super::ConfigError;
 use super::settings::SettingsLayer;
+use crate::target::Target;
 use codespan_reporting::diagnostic::{Diagnostic, Label};
 use globetrotter_model::{
     self as model,
     diagnostics::{DiagnosticExt, DisplayRepr, Span, Spanned},
 };
+use itertools::Itertools;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use yaml_spanned::{Mapping, Sequence, Value, value::Kind};
@@ -285,174 +287,81 @@ pub fn expect_mapping(value: &yaml_spanned::Spanned<Value>) -> Result<&Mapping, 
         })
 }
 
-/// Parses an output section that is one file path or a sequence of them.
+/// Parses one target's section, a path or a list of paths, into a binding per
+/// path.
 ///
-/// The section is looked up under each of `keys` in turn, so a target can
-/// accept an alias.
-/// Returns `None` when none of the keys is present.
+/// TypeScript also takes a mapping that names the paths `type`, `interface` or
+/// `dts`.
 ///
 /// # Errors
 ///
-/// Returns an error if the section is neither a string nor a sequence of
-/// strings.
-#[cfg(any(
-    feature = "rust",
-    feature = "golang",
-    feature = "python",
-    feature = "typst"
-))]
-fn parse_output_paths(value: &Mapping, keys: &[&str]) -> Result<Option<Vec<PathBuf>>, ConfigError> {
-    let Some(outputs) = keys.iter().find_map(|key| value.get(key)) else {
-        return Ok(None);
-    };
-    let paths = match outputs.as_ref() {
-        Value::String(path) => vec![path.into()],
-        Value::Sequence(paths) => paths
-            .iter()
-            .map(|path| {
-                let path = path
-                    .as_string()
-                    .ok_or_else(|| ConfigError::UnexpectedType {
-                        message: "expected file path".to_string(),
-                        expected: vec![Kind::String],
-                        found: path.kind(),
-                        span: path.span().into(),
-                    })?;
-                Ok(path.into())
-            })
-            .collect::<Result<Vec<PathBuf>, ConfigError>>()?,
-        other => {
-            return Err(ConfigError::UnexpectedType {
-                message: "expected file path or sequence of file paths".to_string(),
-                expected: vec![Kind::Sequence, Kind::String],
-                found: other.kind(),
-                span: outputs.span().into(),
-            });
+/// Returns an error if the section has another shape or an unknown key.
+fn parse_bindings(
+    target: Target,
+    value: &yaml_spanned::Spanned<Value>,
+) -> Result<Vec<Binding>, ConfigError> {
+    let field = format!("`{target}` output");
+    let paths = match (target, value.as_ref()) {
+        (Target::Typescript, Value::Mapping(mapping)) => {
+            reject_unknown_keys(
+                "`typescript` option",
+                mapping,
+                &["type", "interface", "dts"],
+            )?;
+            mapping
+                .values()
+                .map(|paths| parse_patterns(paths, &field))
+                .flatten_ok()
+                .try_collect()?
         }
+        _ => parse_patterns(value, &field)?,
     };
-    Ok(Some(paths))
-}
-
-/// Parses the Rust output configuration.
-///
-/// # Errors
-///
-/// Returns an error if the `rust`/`rs` output configuration has an unexpected
-/// type or contains invalid output paths.
-#[cfg(feature = "rust")]
-pub fn parse_rust_outputs(
-    value: &Mapping,
-) -> Result<Option<globetrotter_rust::OutputConfig>, ConfigError> {
-    Ok(parse_output_paths(value, &["rust", "rs"])?
-        .map(|output_paths| globetrotter_rust::OutputConfig { output_paths }))
-}
-
-/// Parses the Typst output configuration.
-///
-/// # Errors
-///
-/// Returns an error if `typst` is neither a path nor a sequence of paths.
-#[cfg(feature = "typst")]
-pub fn parse_typst_outputs(
-    value: &Mapping,
-) -> Result<Option<globetrotter_typst::OutputConfig>, ConfigError> {
-    Ok(parse_output_paths(value, &["typst"])?.map(globetrotter_typst::OutputConfig::new))
-}
-
-/// Parses the Go output configuration.
-///
-/// # Errors
-///
-/// Returns an error if the `golang`/`go` output configuration has an
-/// unexpected type or contains invalid output paths.
-#[cfg(feature = "golang")]
-pub fn parse_golang_outputs(
-    value: &Mapping,
-) -> Result<Option<globetrotter_golang::OutputConfig>, ConfigError> {
-    Ok(parse_output_paths(value, &["golang", "go"])?
-        .map(|output_paths| globetrotter_golang::OutputConfig { output_paths }))
-}
-
-/// Parses the Python output configuration.
-///
-/// # Errors
-///
-/// Returns an error if the `python`/`py` output configuration has an
-/// unexpected type or contains invalid output paths.
-#[cfg(feature = "python")]
-pub fn parse_python_outputs(
-    value: &Mapping,
-) -> Result<Option<globetrotter_python::OutputConfig>, ConfigError> {
-    Ok(parse_output_paths(value, &["python", "py"])?
-        .map(|output_paths| globetrotter_python::OutputConfig { output_paths }))
-}
-
-/// Parses the TypeScript output configuration.
-///
-/// # Errors
-///
-/// Returns an error if the `typescript`/`ts` output configuration has an
-/// unexpected type or contains invalid output paths.
-#[cfg(feature = "typescript")]
-pub fn parse_typescript_outputs(
-    value: &Mapping,
-) -> Result<Option<globetrotter_typescript::OutputConfig>, ConfigError> {
-    use globetrotter_typescript::config::InterfaceTypeOutputConfig;
-
-    let Some(outputs) = value.get("typescript").or_else(|| value.get("ts")) else {
-        return Ok(None);
-    };
-    let outputs = expect_mapping(outputs)?;
-
-    let interface_type: Vec<_> = outputs
-        .get("type")
-        .or_else(|| outputs.get("interface"))
-        .or_else(|| outputs.get("dts"))
-        .map(|path| match path.as_ref() {
-            Value::String(path) => Ok(vec![InterfaceTypeOutputConfig { path: path.into() }]),
-            Value::Sequence(sequence) => {
-                let interfaces = sequence
-                    .iter()
-                    .map(|path| {
-                        let path = path
-                            .as_string()
-                            .ok_or_else(|| ConfigError::UnexpectedType {
-                                message: "expected file path".to_string(),
-                                expected: vec![Kind::String],
-                                found: path.kind(),
-                                span: path.span().into(),
-                            })?;
-                        Ok(InterfaceTypeOutputConfig { path: path.into() })
-                    })
-                    .collect::<Result<Vec<_>, ConfigError>>()?;
-                Ok(interfaces)
-            }
-            other => Err(ConfigError::UnexpectedType {
-                message: "expected file path or sequence of file paths".to_string(),
-                expected: vec![Kind::Sequence, Kind::String],
-                found: other.kind(),
-                span: path.span().into(),
-            }),
+    Ok(paths
+        .into_iter()
+        .map(|path| Binding {
+            target,
+            path: path.into_inner().into(),
         })
-        .transpose()?
-        .unwrap_or_default();
+        .collect())
+}
 
-    Ok(Some(globetrotter_typescript::OutputConfig {
-        interface_type,
-    }))
+/// Rejects a mapping with a key that is not one of `expected`.
+fn reject_unknown_keys(
+    kind: &str,
+    mapping: &Mapping,
+    expected: &[&str],
+) -> Result<(), ConfigError> {
+    let is_known = |key: &&yaml_spanned::Spanned<Value>| {
+        key.as_str().is_some_and(|key| expected.contains(&key))
+    };
+    match mapping.keys().find(|key| !is_known(key)) {
+        Some(key) => Err(unknown_key(kind, key, expected.iter())),
+        None => Ok(()),
+    }
+}
+
+/// Reports a mapping key that is not one of `expected`.
+fn unknown_key(
+    kind: &str,
+    key: &yaml_spanned::Spanned<Value>,
+    expected: impl Iterator<Item = impl std::fmt::Display>,
+) -> ConfigError {
+    ConfigError::UnknownKey {
+        message: format!("unknown {kind} `{}`", key.as_str().unwrap_or_default()),
+        expected: expected.map(|key| key.to_string()).collect(),
+        span: key.span().into(),
+    }
 }
 
 /// Parses the JSON output configuration.
 ///
 /// # Errors
 ///
-/// Returns an error if the `json`/`translations` output configuration has an
-/// unexpected type or is missing required fields.
-pub fn parse_json_outputs(value: &Mapping) -> Result<Vec<JsonOutputConfig>, ConfigError> {
-    let Some(outputs) = value.get("json").or_else(|| value.get("translations")) else {
-        return Ok(vec![]);
-    };
-
+/// Returns an error if the output has an unexpected type, an unknown key or no
+/// path.
+pub fn parse_json_outputs(
+    outputs: &yaml_spanned::Spanned<Value>,
+) -> Result<Vec<JsonOutputConfig>, ConfigError> {
     let parse_json_output =
         |value: &yaml_spanned::Spanned<Value>| -> Result<JsonOutputConfig, ConfigError> {
             match value.as_ref() {
@@ -461,6 +370,7 @@ pub fn parse_json_outputs(value: &Mapping) -> Result<Vec<JsonOutputConfig>, Conf
                     style: None,
                 }),
                 Value::Mapping(mapping) => {
+                    reject_unknown_keys("`json` option", mapping, &["path", "style"])?;
                     // Parse the required path before its optional layout.
                     let path = mapping.get("path").ok_or_else(|| ConfigError::MissingKey {
                         key: "path".to_string(),
@@ -539,8 +449,8 @@ pub fn parse_inputs<F: Copy + PartialEq>(
 ///
 /// # Errors
 ///
-/// Returns an error if the `outputs` field is present but not a mapping, or if
-/// any output sub-configuration has an unexpected shape.
+/// Returns an error if the `outputs` field is present but not a mapping, if it
+/// names an unknown output, or if an output has an unexpected shape.
 pub fn parse_outputs<F: Copy + PartialEq>(
     value: &yaml_spanned::Spanned<Value>,
     config_span: Option<yaml_spanned::spanned::Span>,
@@ -560,19 +470,20 @@ pub fn parse_outputs<F: Copy + PartialEq>(
     };
     let outputs = expect_mapping(outputs)?;
 
-    Ok(Outputs {
-        json: parse_json_outputs(outputs)?,
-        #[cfg(feature = "typst")]
-        typst: parse_typst_outputs(outputs)?,
-        #[cfg(feature = "typescript")]
-        typescript: parse_typescript_outputs(outputs)?,
-        #[cfg(feature = "rust")]
-        rust: parse_rust_outputs(outputs)?,
-        #[cfg(feature = "golang")]
-        golang: parse_golang_outputs(outputs)?,
-        #[cfg(feature = "python")]
-        python: parse_python_outputs(outputs)?,
-    })
+    let mut parsed = Outputs::default();
+    for (key, value) in outputs {
+        let name = key.as_str().unwrap_or_default();
+        if matches!(name, "json" | "translations") {
+            parsed.json.extend(parse_json_outputs(value)?);
+            continue;
+        }
+        let target: Target = name.parse().map_err(|_| {
+            let known = Target::iter().map(|target| target.to_string());
+            unknown_key("output", key, ["json".to_string()].into_iter().chain(known))
+        })?;
+        parsed.bindings.extend(parse_bindings(target, value)?);
+    }
+    Ok(parsed)
 }
 
 /// Parses one configuration entry.
@@ -863,31 +774,22 @@ impl JsonOutputConfig {
     }
 }
 
+/// One file with bindings for a programming language.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Binding {
+    /// The language the file is generated for.
+    pub target: Target,
+    /// The path of the generated file.
+    pub path: PathBuf,
+}
+
 /// The set of outputs to generate for a single configuration.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
 pub struct Outputs {
     /// JSON translation outputs.
     pub json: Vec<JsonOutputConfig>,
-
-    /// Self-contained Typst module output configuration.
-    #[cfg(feature = "typst")]
-    pub typst: Option<globetrotter_typst::OutputConfig>,
-
-    /// TypeScript output configuration.
-    #[cfg(feature = "typescript")]
-    pub typescript: Option<globetrotter_typescript::OutputConfig>,
-
-    /// Rust output configuration.
-    #[cfg(feature = "rust")]
-    pub rust: Option<globetrotter_rust::OutputConfig>,
-
-    /// Go output configuration.
-    #[cfg(feature = "golang")]
-    pub golang: Option<globetrotter_golang::OutputConfig>,
-
-    /// Python output configuration.
-    #[cfg(feature = "python")]
-    pub python: Option<globetrotter_python::OutputConfig>,
+    /// Files with bindings for programming languages.
+    pub bindings: Vec<Binding>,
 }
 
 impl Outputs {
@@ -904,98 +806,20 @@ impl Outputs {
         self
     }
 
-    /// Sets the TypeScript output configuration.
-    #[cfg(feature = "typescript")]
+    /// Adds a file with bindings for `target`.
     #[must_use]
-    pub fn with_typescript(
-        mut self,
-        typescript: impl Into<globetrotter_typescript::OutputConfig>,
-    ) -> Self {
-        self.typescript = Some(typescript.into());
+    pub fn with_binding(mut self, target: Target, path: impl Into<PathBuf>) -> Self {
+        self.bindings.push(Binding {
+            target,
+            path: path.into(),
+        });
         self
     }
 
-    /// Sets the Rust output configuration.
-    #[cfg(feature = "rust")]
-    #[must_use]
-    pub fn with_rust(mut self, rust: impl Into<globetrotter_rust::OutputConfig>) -> Self {
-        self.rust = Some(rust.into());
-        self
-    }
-
-    /// Sets the Typst module output configuration.
-    #[cfg(feature = "typst")]
-    #[must_use]
-    pub fn with_typst(mut self, typst: impl Into<globetrotter_typst::OutputConfig>) -> Self {
-        self.typst = Some(typst.into());
-        self
-    }
-
-    /// Sets the Go output configuration.
-    #[cfg(feature = "golang")]
-    #[must_use]
-    pub fn with_golang(mut self, golang: impl Into<globetrotter_golang::OutputConfig>) -> Self {
-        self.golang = Some(golang.into());
-        self
-    }
-
-    /// Sets the Python output configuration.
-    #[cfg(feature = "python")]
-    #[must_use]
-    pub fn with_python(mut self, python: impl Into<globetrotter_python::OutputConfig>) -> Self {
-        self.python = Some(python.into());
-        self
-    }
-}
-
-impl std::fmt::Display for Outputs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut s = f.debug_struct("Outputs");
-        s.field("json", &self.json);
-        #[cfg(feature = "typst")]
-        s.field("typst", &self.typst);
-        #[cfg(feature = "typescript")]
-        s.field("typescript", &self.typescript);
-        #[cfg(feature = "rust")]
-        s.field("rust", &self.rust);
-        #[cfg(feature = "golang")]
-        s.field("golang", &self.golang);
-        #[cfg(feature = "python")]
-        s.field("python", &self.python);
-
-        s.finish()
-    }
-}
-
-impl Outputs {
     /// Returns `true` if no outputs are configured.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        [
-            self.json.is_empty(),
-            #[cfg(feature = "typescript")]
-            self.typescript
-                .as_ref()
-                .is_none_or(globetrotter_typescript::OutputConfig::is_empty),
-            #[cfg(feature = "rust")]
-            self.rust
-                .as_ref()
-                .is_none_or(globetrotter_rust::OutputConfig::is_empty),
-            #[cfg(feature = "golang")]
-            self.golang
-                .as_ref()
-                .is_none_or(globetrotter_golang::OutputConfig::is_empty),
-            #[cfg(feature = "python")]
-            self.python
-                .as_ref()
-                .is_none_or(globetrotter_python::OutputConfig::is_empty),
-            #[cfg(feature = "typst")]
-            self.typst
-                .as_ref()
-                .is_none_or(globetrotter_typst::OutputConfig::is_empty),
-        ]
-        .into_iter()
-        .all(|empty| empty)
+        self.json.is_empty() && self.bindings.is_empty()
     }
 }
 
@@ -1138,7 +962,7 @@ impl std::fmt::Display for Config {
                 "inputs",
                 &self.inputs.iter().map(DisplayRepr).collect::<Vec<_>>(),
             )
-            .field("outputs", &DisplayRepr(&self.outputs))
+            .field("outputs", &self.outputs)
             .finish()
     }
 }

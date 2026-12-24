@@ -109,6 +109,16 @@ pub enum ConfigError {
         /// The span of the offending value.
         span: Span,
     },
+    /// A mapping had a key that nothing reads.
+    #[error("{message}")]
+    UnknownKey {
+        /// A human-readable description of the problem.
+        message: String,
+        /// The keys that would have been accepted.
+        expected: Vec<String>,
+        /// The span of the unknown key.
+        span: Span,
+    },
     /// An `allow` entry could not be parsed into a lint suppression.
     #[error("invalid `allow` entry `{entry}`: {source}")]
     InvalidAllowEntry {
@@ -171,6 +181,15 @@ impl ToDiagnostics for ConfigError {
                     )]);
                 vec![diagnostic]
             }
+            Self::UnknownKey {
+                message,
+                expected,
+                span,
+            } => vec![Diagnostic::error().with_message(message).with_labels(
+                vec![Label::primary(file_id, span.clone()).with_message(
+                        format!("expected one of `{}`", expected.join("`, `")),
+                    )],
+            )],
             Self::InvalidAllowEntry {
                 entry,
                 source,
@@ -331,10 +350,13 @@ mod tests {
         Ok(())
     }
 
-    /// Every typed output section accepts one path or a list of paths, so a
-    /// configured backend is never silently dropped.
+    /// Every target takes a path or a list of paths, under its name or its short
+    /// form, and TypeScript also a mapping.
+    /// Every path counts, also when an output appears under two names.
     #[test_util::test]
-    fn parses_typed_output_paths() -> eyre::Result<()> {
+    fn parses_bindings() -> eyre::Result<()> {
+        use crate::target::Target;
+
         let raw = indoc::indoc! {"
             version: 1
             config:
@@ -342,43 +364,65 @@ mod tests {
               inputs: [./translations.toml]
               outputs:
                 json: ./out/{{language}}.json
-                rust: ./out/translations.rs
-                golang: [./out/a.go, ./out/b.go]
-                python: ./out/translations.py
+                translations: ./out/second_{{language}}.json
+                rs: ./out/translations.rs
+                typescript:
+                  type: [./out/a.ts, ./out/b.ts]
+                  dts: ./out/c.ts
                 typst: [./out/a.typ, ./out/b.typ]
         "};
         let mut diagnostics = vec![];
         let configs = super::from_str(raw, std::path::Path::new("."), (), None, &mut diagnostics)?;
         let outputs = &configs[0].config.outputs;
 
-        #[cfg(feature = "rust")]
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(outputs.json.len(), 2);
         sim_assert_eq!(
-            have: outputs.rust.as_ref().map(|rust| rust.output_paths.clone()),
-            want: Some(vec![std::path::PathBuf::from("./out/translations.rs")])
+            have: outputs.bindings,
+            want: super::v1::Outputs::new()
+                .with_binding(Target::Rust, "./out/translations.rs")
+                .with_binding(Target::Typescript, "./out/a.ts")
+                .with_binding(Target::Typescript, "./out/b.ts")
+                .with_binding(Target::Typescript, "./out/c.ts")
+                .with_binding(Target::Typst, "./out/a.typ")
+                .with_binding(Target::Typst, "./out/b.typ")
+                .bindings
         );
-        #[cfg(feature = "golang")]
-        sim_assert_eq!(
-            have: outputs.golang.as_ref().map(|go| go.output_paths.clone()),
-            want: Some(vec![
-                std::path::PathBuf::from("./out/a.go"),
-                std::path::PathBuf::from("./out/b.go"),
-            ])
-        );
-        #[cfg(feature = "python")]
-        sim_assert_eq!(
-            have: outputs.python.as_ref().map(|python| python.output_paths.clone()),
-            want: Some(vec![std::path::PathBuf::from("./out/translations.py")])
-        );
-        #[cfg(feature = "typst")]
-        sim_assert_eq!(
-            have: outputs.typst.as_ref().map(|typst| typst.output_paths.clone()),
-            want: Some(vec![
-                std::path::PathBuf::from("./out/a.typ"),
-                std::path::PathBuf::from("./out/b.typ"),
-            ])
-        );
-        assert!(!outputs.is_empty());
         Ok(())
+    }
+
+    /// An output or option that nothing reads is an error, since ignoring it would
+    /// look like success.
+    #[test_util::test]
+    fn rejects_unknown_outputs_and_options() {
+        for (outputs, want) in [
+            (
+                "{ cobol: ./out/translations.cob }",
+                "unknown output `cobol`",
+            ),
+            (
+                "{ typescript: { type: ./out/translations.ts, name: x } }",
+                "unknown `typescript` option `name`",
+            ),
+            (
+                "{ json: { path: ./out/en.json, indent: 2 } }",
+                "unknown `json` option `indent`",
+            ),
+        ] {
+            let raw = indoc::formatdoc! {"
+                version: 1
+                config:
+                  languages: [en]
+                  inputs: [./translations.toml]
+                  outputs: {outputs}
+            "};
+            let result =
+                super::from_str(&raw, std::path::Path::new("."), (), None, &mut Vec::new());
+            assert!(
+                matches!(&result, Err(ConfigError::UnknownKey { message, .. }) if message == want),
+                "{result:?}"
+            );
+        }
     }
 
     /// An input's `exclude` accepts one pattern or a list of patterns.

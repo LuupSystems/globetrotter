@@ -29,9 +29,6 @@ workspace = true
 default = [
   "typescript",
   "rust",
-  "golang",
-  "python",
-  "typst",
   "rayon",
   "llm-judge",
   "tree-sitter",
@@ -39,9 +36,6 @@ default = [
 tree-sitter = ["globetrotter/tree-sitter"]
 typescript = ["globetrotter/typescript"]
 rust = ["globetrotter/rust"]
-golang = ["globetrotter/golang"]
-python = ["globetrotter/python"]
-typst = ["globetrotter/typst"]
 rayon = ["globetrotter/rayon"]
 # Disabling `llm-judge` drops the HTTP client stack from the build; the
 # `--llm-*` flags disappear with it.
@@ -52,9 +46,6 @@ exclude_features = [
   # `default` turns on all output languages, so they are tested together.
   "typescript",
   "rust",
-  "golang",
-  "python",
-  "typst",
   # Only forwards to the model crate, whose own matrix covers it.
   "rayon",
 ]

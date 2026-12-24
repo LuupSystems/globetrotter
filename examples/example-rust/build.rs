@@ -5,6 +5,7 @@ use globetrotter::{
     Language,
     config::v1::{Config, ConfigFile, Input, JsonOutputConfig, Outputs},
     model::TemplateEngine,
+    target::Target,
 };
 use std::path::PathBuf;
 
@@ -24,9 +25,7 @@ async fn main() -> eyre::Result<()> {
         .with_json([JsonOutputConfig::new(
             out_dir.join("translations_{{language}}.json"),
         )])
-        .with_rust(globetrotter::rust::OutputConfig::new([
-            out_dir.join("translations.rs")
-        ]));
+        .with_binding(Target::Rust, out_dir.join("translations.rs"));
 
     let config = Config::new("translations")
         .with_strict(true)

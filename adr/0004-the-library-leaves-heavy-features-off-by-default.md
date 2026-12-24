@@ -1,6 +1,6 @@
 # 4. The library leaves heavy features off by default, and the CLI turns them on
 
-**Status:** accepted, its rule for the cargo-fc matrix superseded by [ADR 6](0006-output-languages-are-tested-together.md) · **Date:** 2026-09-05
+**Status:** superseded by [ADR 7](0007-every-output-language-is-one-generator.md) · **Date:** 2026-09-05
 
 ## Context
 

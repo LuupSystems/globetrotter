@@ -33,7 +33,3 @@ configs:
         type: ./output/typescript_types.ts
       rust:
         - ./output/rust_types.rs
-      golang:
-        - ./output/golang_types.go
-      python:
-        - ./output/python_types.py

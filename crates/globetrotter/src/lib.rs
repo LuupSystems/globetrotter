@@ -1,13 +1,12 @@
 //! Polyglot, type-safe internationalization.
 //!
 //! This crate parses globetrotter configuration files, reads translation
-//! sources, validates them, and generates JSON output. The `typescript` and
-//! `rust` features add typed bindings; `golang` and `python` currently expose
-//! configuration targets without emitters.
+//! sources, validates them, and generates JSON files with the texts and bindings
+//! for the languages in [`target::Target`].
 //!
-//! Feature flags select language-specific generators: `typescript`, `rust`,
-//! `golang`, `python`, and `typst`. The `llm-judge` feature adds optional semantic-drift
-//! review during linting.
+//! The `typescript` and `rust` features include the generators with heavy
+//! dependencies, and all others are always available.
+//! The `llm-judge` feature adds optional semantic-drift review during linting.
 //! The optional `tree-sitter` feature adds syntax-aware source usage scanning.
 //! Without it, usage scanning uses less precise text matching.
 //!
@@ -60,23 +59,8 @@ pub mod json;
 pub mod llm_judge;
 /// Progress logging and output path formatting.
 pub mod progress;
-/// Code generation targets and their per-target output errors.
+/// The languages that bindings can be generated for.
 pub mod target;
-
-#[cfg(feature = "typescript")]
-pub use globetrotter_typescript as typescript;
-
-#[cfg(feature = "rust")]
-pub use globetrotter_rust as rust;
-
-#[cfg(feature = "typst")]
-pub use globetrotter_typst as typst;
-
-#[cfg(feature = "golang")]
-pub use globetrotter_golang as golang;
-
-#[cfg(feature = "python")]
-pub use globetrotter_python as python;
 
 pub use error::Error;
 pub use executor::Executor;

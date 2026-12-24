@@ -165,9 +165,6 @@ for a single language only, and two builds cannot write the same file.
 of every build. [Generated outputs]({{< ref "outputs.md" >}}) shows what each file holds, and
 [Typst documents]({{< ref "typst.md" >}}) the Typst module.
 
-The schema also accepts `golang` and `python`, but there is no generator for either yet: a config
-that sets them gets a warning, and nothing is written.
-
 ## Source usages
 
 `usages` names the application sources that use a build's keys. With it, `globetrotter lint` finds

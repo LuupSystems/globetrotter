@@ -269,35 +269,23 @@
           "$ref": "#/definitions/jsonOutputs"
         },
         "typescript": {
-          "$ref": "#/definitions/typescriptOutput"
+          "description": "A TypeScript type with one member per key.",
+          "$ref": "#/definitions/typescriptOutputs"
         },
         "ts": {
           "description": "Alias for `typescript`.",
-          "$ref": "#/definitions/typescriptOutput"
-        },
-        "typst": {
-          "description": "Typst modules with the translations and their argument types, for a Typst rendering runtime.",
-          "$ref": "#/definitions/paths"
+          "$ref": "#/definitions/typescriptOutputs"
         },
         "rust": {
+          "description": "A Rust enum with one variant per key.",
           "$ref": "#/definitions/paths"
         },
         "rs": {
           "description": "Alias for `rust`.",
           "$ref": "#/definitions/paths"
         },
-        "golang": {
-          "$ref": "#/definitions/paths"
-        },
-        "go": {
-          "description": "Alias for `golang`.",
-          "$ref": "#/definitions/paths"
-        },
-        "python": {
-          "$ref": "#/definitions/paths"
-        },
-        "py": {
-          "description": "Alias for `python`.",
+        "typst": {
+          "description": "A Typst module with the translations and their argument types, for a Typst rendering runtime.",
           "$ref": "#/definitions/paths"
         }
       }
@@ -364,23 +352,29 @@
         }
       ]
     },
-    "typescriptOutput": {
-      "type": "object",
-      "description": "Generated TypeScript declarations for the catalog.",
-      "additionalProperties": false,
-      "properties": {
-        "type": {
+    "typescriptOutputs": {
+      "oneOf": [
+        {
           "$ref": "#/definitions/paths"
         },
-        "interface": {
-          "description": "Alias for `type`.",
-          "$ref": "#/definitions/paths"
-        },
-        "dts": {
-          "description": "Alias for `type`.",
-          "$ref": "#/definitions/paths"
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "$ref": "#/definitions/paths"
+            },
+            "interface": {
+              "description": "Alias for `type`.",
+              "$ref": "#/definitions/paths"
+            },
+            "dts": {
+              "description": "Alias for `type`.",
+              "$ref": "#/definitions/paths"
+            }
+          }
         }
-      }
+      ]
     },
     "language": {
       "description": "An ISO 639-1 language code.",

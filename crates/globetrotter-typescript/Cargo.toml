@@ -26,33 +26,19 @@ keywords = [
 [lints]
 workspace = true
 
-[features]
-default = ["swc"]
-swc = ["dep:swc_core", "dep:anyhow", "dep:globetrotter-model", "dep:thiserror"]
-serde = ["dep:serde"]
-
-[package.metadata.cargo-fc]
-# `default` enables `swc`, so varying both names would duplicate every SWC state.
-# Keep the shipped `default` axis and cross it with `serde`.
-exclude_features = ["swc"]
-
 [package.metadata.docs.rs]
-all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-thiserror = { workspace = true, optional = true }
+thiserror.workspace = true
 
-globetrotter-model = { workspace = true, optional = true }
+globetrotter-model.workspace = true
 
 indoc.workspace = true
 
-# optional: swc based typescript codegen
-swc_core = { version = "84.0.1", features = ["base", "common", "ecma_ast"], optional = true }
-anyhow = { version = "1", optional = true }
-
-# serialization
-serde = { workspace = true, optional = true }
+# typescript codegen
+swc_core = { version = "84.0.1", features = ["base", "common", "ecma_ast"] }
+anyhow = "1"
 
 [dev-dependencies]
 color-eyre.workspace = true

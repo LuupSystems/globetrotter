@@ -15,7 +15,7 @@ use crate::{
     progress::{Logger, display_path, print_line},
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
-use futures::future::{Future, TryFutureExt};
+use futures::future::TryFutureExt;
 use futures::stream::{self, StreamExt, TryStreamExt};
 use globetrotter_model::{
     diagnostics::{DiagnosticExt, FileId, Spanned, ToDiagnostics, duplicate_key},
@@ -26,7 +26,6 @@ use itertools::Itertools;
 use normalize_path::NormalizePath;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf, Prefix};
-use std::pin::Pin;
 use std::sync::Arc;
 
 /// Parameters for the cross-cutting lint checks beyond per-key validation.
@@ -255,8 +254,6 @@ pub(crate) fn resolve_input_paths(
 
     paths
 }
-
-type OutputFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<Output>, OutputError>> + 'a>>;
 
 /// One generated output that has not been written yet.
 pub(crate) struct Output {
@@ -778,46 +775,22 @@ impl Executor {
             .unique()
             .collect();
 
-        // Assemble target futures while validation runs in the worker pool.
-        let output_futures: Vec<OutputFuture<'_>> = vec![
-            Box::pin(
-                self.generate_json_outputs(&config_file, &translations, &settings, &languages)
-                    .map_err(OutputError::from),
-            ),
-            #[cfg(feature = "typescript")]
-            Box::pin(
-                self.generate_typescript_outputs(&config_file, &translations)
-                    .map_err(OutputError::from),
-            ),
-            #[cfg(feature = "typst")]
-            Box::pin(
-                self.generate_typst_outputs(&config_file, &translations, &settings, &languages)
-                    .map_err(OutputError::from),
-            ),
-            #[cfg(feature = "rust")]
-            Box::pin(
-                self.generate_rust_outputs(&config_file, &translations)
-                    .map_err(OutputError::from),
-            ),
-        ];
-
         // Emit validation diagnostics before generating anything.
         let tally = self.emit_all(&validate_translations.await?).await?;
         tally.fail_on_errors()?;
 
-        // Backends without a code generator only announce what they skip.
-        #[cfg(feature = "golang")]
-        Self::warn_missing_golang_generator(&config_file.config);
-        #[cfg(feature = "python")]
-        Self::warn_missing_python_generator(&config_file.config);
-
         // Generate independent outputs concurrently once validation succeeds.
-        let outputs = futures::future::try_join_all(output_futures).await?;
+        let (mut outputs, bindings) = futures::try_join!(
+            self.generate_json_outputs(&config_file, &translations, &settings, &languages)
+                .map_err(OutputError::from),
+            self.generate_bindings(&config_file, &translations, &settings, &languages),
+        )?;
+        outputs.extend(bindings);
 
         Ok(GeneratedConfig {
             config_file,
             settings,
-            outputs: outputs.into_iter().flatten().collect(),
+            outputs,
         })
     }
 
@@ -1265,8 +1238,13 @@ impl UsageDiagnostics {
 #[cfg(feature = "rust")]
 fn target_identifiers(config: &config::Config, key: &str) -> Vec<String> {
     let mut identifiers = Vec::new();
-    if config.outputs.rust.is_some() {
-        identifiers.push(crate::rust::key_to_rust_enum_variant(key));
+    if config
+        .outputs
+        .bindings
+        .iter()
+        .any(|binding| binding.target == crate::target::Target::Rust)
+    {
+        identifiers.push(globetrotter_rust::key_to_rust_enum_variant(key));
     }
     identifiers
 }
@@ -1291,40 +1269,8 @@ fn output_files(configs: &config::Configs<FileId>) -> BTreeSet<PathBuf> {
         for output in &config_file.config.outputs.json {
             insert_output_file(&mut dirs, base, output.path.as_ref());
         }
-
-        #[cfg(feature = "typescript")]
-        if let Some(output) = &config_file.config.outputs.typescript {
-            for interface in &output.interface_type {
-                insert_output_file(&mut dirs, base, &interface.path);
-            }
-        }
-
-        #[cfg(feature = "typst")]
-        if let Some(output) = &config_file.config.outputs.typst {
-            for path in &output.output_paths {
-                insert_output_file(&mut dirs, base, path);
-            }
-        }
-
-        #[cfg(feature = "rust")]
-        if let Some(output) = &config_file.config.outputs.rust {
-            for path in &output.output_paths {
-                insert_output_file(&mut dirs, base, path);
-            }
-        }
-
-        #[cfg(feature = "golang")]
-        if let Some(output) = &config_file.config.outputs.golang {
-            for path in &output.output_paths {
-                insert_output_file(&mut dirs, base, path);
-            }
-        }
-
-        #[cfg(feature = "python")]
-        if let Some(output) = &config_file.config.outputs.python {
-            for path in &output.output_paths {
-                insert_output_file(&mut dirs, base, path);
-            }
+        for binding in &config_file.config.outputs.bindings {
+            insert_output_file(&mut dirs, base, &binding.path);
         }
     }
     dirs
@@ -1693,113 +1639,39 @@ mod tests {
         Ok(())
     }
 
-    /// Every enabled backend excludes its generated file without excluding siblings.
+    /// The configured output files are collected without their siblings.
     #[test_util::test]
     fn output_files_include_all_generated_files() -> eyre::Result<()> {
-        let base = temp_dir("output-dirs")?;
+        use crate::target::Target;
 
-        let json_dir = base.join("generated/json");
-        std::fs::create_dir_all(&json_dir)?;
-        std::fs::write(json_dir.join("en.json"), "{}")?;
-
-        #[cfg(feature = "typescript")]
-        let ts_dir = {
-            let dir = base.join("generated/ts");
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(dir.join("translations.d.ts"), "")?;
-            dir
-        };
-
-        #[cfg(feature = "rust")]
-        let rust_dir = {
-            let dir = base.join("generated/rust");
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(dir.join("translations.rs"), "")?;
-            dir
-        };
-
-        #[cfg(feature = "golang")]
-        let go_dir = {
-            let dir = base.join("generated/go");
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(dir.join("translations.go"), "")?;
-            dir
-        };
-
-        #[cfg(feature = "python")]
-        let py_dir = {
-            let dir = base.join("generated/python");
-            std::fs::create_dir_all(&dir)?;
-            std::fs::write(dir.join("translations.py"), "")?;
-            dir
-        };
-
-        #[cfg(feature = "typst")]
-        let typst_file = {
-            let path = base.join("generated/typst/translations.typ");
-            std::fs::create_dir_all(base.join("generated/typst"))?;
-            std::fs::write(&path, "")?;
-            path
-        };
-
-        let outputs = config::Outputs::new()
-            .with_json([config::JsonOutputConfig::new("generated/json/en.json")]);
-
-        #[cfg(feature = "typescript")]
-        let outputs = outputs.with_typescript(globetrotter_typescript::OutputConfig {
-            interface_type: vec![globetrotter_typescript::config::InterfaceTypeOutputConfig {
-                path: PathBuf::from("generated/ts/translations.d.ts"),
-            }],
-        });
-
-        #[cfg(feature = "rust")]
-        let outputs = outputs.with_rust(globetrotter_rust::OutputConfig::new([PathBuf::from(
-            "generated/rust/translations.rs",
-        )]));
-
-        #[cfg(feature = "golang")]
-        let outputs = outputs.with_golang(globetrotter_golang::OutputConfig {
-            output_paths: vec![PathBuf::from("generated/go/translations.go")],
-        });
-
-        #[cfg(feature = "python")]
-        let outputs = outputs.with_python(globetrotter_python::OutputConfig {
-            output_paths: vec![PathBuf::from("generated/python/translations.py")],
-        });
-
-        #[cfg(feature = "typst")]
-        let outputs = outputs.with_typst(globetrotter_typst::OutputConfig::new([PathBuf::from(
-            "generated/typst/translations.typ",
-        )]));
-
+        let base = temp_dir("output-files")?;
+        std::fs::create_dir_all(base.join("generated"))?;
+        for file in [
+            "en.json",
+            "translations.rs",
+            "translations.typ",
+            "handwritten.rs",
+        ] {
+            std::fs::write(base.join("generated").join(file), "")?;
+        }
         let configs = vec![config::ConfigFile {
             file_id: None,
             config_dir: Some(base.clone()),
-            config: config::Config::new("demo")
-                .with_input(config::Input::new("translations/*.toml"))
-                .with_outputs(outputs),
+            config: config::Config::new("demo").with_outputs(
+                config::Outputs::new()
+                    .with_json([config::JsonOutputConfig::new("generated/en.json")])
+                    .with_binding(Target::Rust, "generated/translations.rs")
+                    .with_binding(Target::Typst, "generated/translations.typ"),
+            ),
         }];
 
-        let dirs = output_files(&configs);
-
-        assert!(dirs.contains(&json_dir.join("en.json").canonicalize()?));
-
-        #[cfg(feature = "typescript")]
-        assert!(dirs.contains(&ts_dir.join("translations.d.ts").canonicalize()?));
-
-        #[cfg(feature = "rust")]
-        assert!(dirs.contains(&rust_dir.join("translations.rs").canonicalize()?));
-        #[cfg(feature = "rust")]
-        assert!(!dirs.contains(&rust_dir.canonicalize()?));
-
-        #[cfg(feature = "golang")]
-        assert!(dirs.contains(&go_dir.join("translations.go").canonicalize()?));
-
-        #[cfg(feature = "python")]
-        assert!(dirs.contains(&py_dir.join("translations.py").canonicalize()?));
-
-        #[cfg(feature = "typst")]
-        assert!(dirs.contains(&typst_file.canonicalize()?));
+        let generated = base.canonicalize()?.join("generated");
+        assert_eq!(
+            output_files(&configs),
+            ["en.json", "translations.rs", "translations.typ"]
+                .map(|file| generated.join(file))
+                .into()
+        );
 
         std::fs::remove_dir_all(base)?;
         Ok(())
