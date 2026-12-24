@@ -201,3 +201,36 @@ fn repeated_languages_are_one_output() -> eyre::Result<()> {
     }
     Ok(())
 }
+
+/// Keys keep the order of the inputs, however long each file takes to read.
+#[test_util::test]
+fn keys_keep_the_order_of_the_inputs() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+
+    // The first file is far larger, so it is read last.
+    let text = "slow ".repeat(1_000_000);
+    std::fs::write(
+        directory.path().join("large.toml"),
+        format!("[large]\nen = \"{text}\"\n"),
+    )?;
+    let result = generate(
+        directory.path(),
+        indoc::indoc! {r"
+            version: 1
+            config:
+              languages: [en]
+              inputs: [large.toml, catalog.toml]
+              outputs: { json: out.json }
+        "},
+    )?;
+    assert!(result.status.success(), "{result:?}");
+
+    let output = std::fs::read_to_string(directory.path().join("out.json"))?;
+    let keys: Vec<_> = output
+        .lines()
+        .filter_map(|line| line.strip_suffix(": {"))
+        .map(str::trim)
+        .collect();
+    assert_eq!(keys, [r#""translations""#, r#""large""#, r#""greeting""#]);
+    Ok(())
+}
