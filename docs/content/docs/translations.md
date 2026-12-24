@@ -44,8 +44,10 @@ Lies die Bedingungen, bevor du fortfährst.
 """
 ```
 
-The config's `languages` list defines the expected set. With `strict: true`, a missing or empty
-translation prevents generation. Without strict mode, the same condition is reported as a warning.
+The config's `languages` list defines the expected set. With `strict: true`, a missing translation
+prevents generation; without strict mode, it is reported as a warning. Empty translations (`de = ""`)
+are accepted by generation in both modes and are reported by `lint` (as the `empty` lint, which a key
+can allow).
 
 ## Template arguments
 
