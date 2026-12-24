@@ -90,7 +90,7 @@ pub fn setup_logging(
         ColorChoice::Auto => std::io::IsTerminal::is_terminal(&std::io::stdout()),
     };
 
-    // Build each supported formatting layer with the shared color policy.
+    // Build each supported formatting layer; JSON events never have colors.
     let fmt_layer_pretty = tracing_subscriber::fmt::Layer::new()
         .pretty()
         .without_time()
@@ -104,9 +104,7 @@ pub fn setup_logging(
         .with_writer(std::io::stdout);
     let fmt_layer_json = tracing_subscriber::fmt::Layer::new()
         .json()
-        .compact()
         .without_time()
-        .with_ansi(use_color)
         .with_writer(std::io::stdout);
 
     // Install only the layer selected for this process.
