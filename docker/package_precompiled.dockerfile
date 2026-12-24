@@ -10,8 +10,10 @@ RUN set -eux; \
       *) exit 1;; \
     esac; \
     ls -liah /tmp/goreleaser-dist/ \
-    && cp /tmp/goreleaser-dist/globetrotter_${RUST_TARGET_TRIPLE}/globetrotter \
+    && install -m 0755 /tmp/goreleaser-dist/globetrotter_${RUST_TARGET_TRIPLE}/globetrotter \
 	/usr/bin/globetrotter
+# An image whose binary cannot start fails the build.
+RUN globetrotter --version
 
 FROM scratch
 COPY --from=package /usr/bin/globetrotter /usr/local/bin/globetrotter
