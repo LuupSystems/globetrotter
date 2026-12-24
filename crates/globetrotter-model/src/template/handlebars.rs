@@ -26,6 +26,10 @@ const CONDITION_HELPERS: &[&str] = &[
     "if", "unless", "eq", "ne", "gt", "gte", "lt", "lte", "and", "or", "not",
 ];
 
+/// Block helpers that render their body once per item or for one value, whose
+/// fields are what a plain path in that body names.
+const ITEM_HELPERS: &[&str] = &["each", "with"];
+
 /// What a referenced name is used for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
@@ -38,6 +42,8 @@ struct Walk {
     analysis: Analysis,
     /// Block parameters (`as |x|`) in scope, which shadow outer names.
     locals: Vec<String>,
+    /// How many bodies of [`ITEM_HELPERS`] are around, each a level that `../` leaves.
+    items: usize,
 }
 
 impl Walk {
@@ -54,7 +60,7 @@ impl Walk {
     }
 
     fn block(&mut self, helper: &HelperTemplate) {
-        let role = if is_condition_block(helper) {
+        let role = if is_helper(helper, CONDITION_HELPERS) {
             Role::Condition
         } else {
             Role::Substituted
@@ -89,21 +95,32 @@ impl Walk {
             }
             _ => {}
         }
+        let is_item = usize::from(is_helper(helper, ITEM_HELPERS));
+        self.items += is_item;
         if let Some(template) = &helper.template {
             self.elements(&template.elements, Role::Substituted);
         }
+        self.items -= is_item;
+        self.locals.truncate(depth);
+
+        // The `{{else}}` branch has no item.
         if let Some(template) = &helper.inverse {
             self.elements(&template.elements, Role::Substituted);
         }
-        self.locals.truncate(depth);
     }
 
     fn parameter(&mut self, parameter: &Parameter, role: Role) {
         match parameter {
-            Parameter::Path(Path::Relative((segments, _))) => {
-                if let Some(PathSeg::Named(first)) = segments.first()
-                    && first != "this"
-                    && !self.locals.iter().any(|local| local == first)
+            Parameter::Path(Path::Relative((segments, raw))) => {
+                // The segments before the first name are `@root` or one per `../`.
+                let levels = segments
+                    .iter()
+                    .take_while(|segment| matches!(segment, PathSeg::Ruled(_)))
+                    .count();
+                let is_outside = raw.starts_with("@root") || levels >= self.items;
+                if let Some(PathSeg::Named(first)) = segments.get(levels)
+                    && is_outside
+                    && !(levels == 0 && self.locals.contains(first))
                 {
                     let names = match role {
                         Role::Substituted => &mut self.analysis.substituted,
@@ -120,8 +137,8 @@ impl Walk {
     }
 }
 
-fn is_condition_block(helper: &HelperTemplate) -> bool {
-    matches!(&helper.name, Parameter::Name(name) if CONDITION_HELPERS.contains(&name.as_str()))
+fn is_helper(helper: &HelperTemplate, names: &[&str]) -> bool {
+    matches!(&helper.name, Parameter::Name(name) if names.contains(&name.as_str()))
 }
 
 /// Compares the branches by their elements only, since a template's line and
@@ -236,11 +253,45 @@ mod tests {
     fn iteration_is_substitution() -> eyre::Result<()> {
         let analysis =
             handlebars("{{#each items}}{{label}}{{/each}}{{#with user}}{{first}}{{/with}}")?;
-        sim_assert_eq!(
-            have: analysis.substituted,
-            want: names(&["first", "items", "label", "user"])
-        );
+        sim_assert_eq!(have: analysis.substituted, want: names(&["items", "user"]));
         assert!(analysis.conditions.is_empty());
+        Ok(())
+    }
+
+    /// In the body of `each` and `with`, a path names a field of the item unless
+    /// it leaves every item around it.
+    #[test_util::test]
+    fn item_fields_are_not_arguments() -> eyre::Result<()> {
+        for (template, want) in [
+            (
+                "{{#each items}}{{label}} {{this.label}} {{./label}}{{/each}}",
+                &["items"][..],
+            ),
+            (
+                "{{#each items}}{{#if label}}{{label}}{{/if}}{{/each}}",
+                &["items"],
+            ),
+            (
+                "{{#each items}}{{../name}} {{@root.title}}{{/each}}",
+                &["items", "name", "title"],
+            ),
+            (
+                "{{#each items}}{{#with ../user}}{{../label}} {{../../name}}{{/with}}{{/each}}",
+                &["items", "name", "user"],
+            ),
+            // The item of a block parameter shadows no argument outside.
+            (
+                "{{#each rows as |row|}}{{row.label}} {{../row}}{{/each}}",
+                &["row", "rows"],
+            ),
+            // The else branch and what follows the block have no item.
+            (
+                "{{#each items}}{{label}}{{else}}{{name}}{{/each}}{{title}}",
+                &["items", "name", "title"],
+            ),
+        ] {
+            sim_assert_eq!(have: handlebars(template)?.variables(), want: names(want), "{template}");
+        }
         Ok(())
     }
 

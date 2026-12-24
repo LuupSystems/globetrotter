@@ -170,7 +170,11 @@ fn is_non_runtime(node: Node<'_>, source: &str, dialect: Dialect) -> bool {
         dialect,
         Dialect::Typescript | Dialect::Tsx | Dialect::AngularExpression
     ) {
-        return kind.ends_with("_type")
+        // The grammar does not know `export type *`, but a re-export has no keys.
+        let is_reexport =
+            kind == "export_statement" && node.child_by_field_name("source").is_some();
+        return is_reexport
+            || kind.ends_with("_type")
             || matches!(
                 kind,
                 "type_annotation"
