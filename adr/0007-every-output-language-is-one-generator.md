@@ -12,7 +12,7 @@ Adding a language meant changing all of them, so Go and Python were accepted in 
 
 A config holds its bindings as one list of targets and paths, and a target is a variant of `Target`.
 
-- `Target::generate` maps each target to its generator in one exhaustive match, so a target without a generator does not compile.
+- `Target::generate` maps each target to its generator in one exhaustive match, so no target can be accepted in a config and then generate nothing.
 - Each language has a crate, `globetrotter-<language>`, with a function that turns a validated catalog into the text of one file.
 - The executor owns everything else: paths, dry runs, conflicts between files, writing and errors.
 - An output or option that nothing reads is an error in the config.
@@ -22,7 +22,8 @@ A config holds its bindings as one list of targets and paths, and a target is a 
 
 ## Consequences
 
-- A new language adds a crate, a variant and a schema entry, which a test compares with `Target`.
+- A new language adds a crate, a dependency on it, a `Target` variant with its arm in `generate`, and a schema entry.
+  A test compares the schema with `Target`.
 - A config for a language whose feature is off fails with an error that names the feature.
 - Every new heavy dependency still needs a feature that is off for library consumers who do not ask for it.
 

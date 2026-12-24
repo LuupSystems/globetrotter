@@ -68,12 +68,12 @@ the JSON output: they fail generation in strict mode and become placeholder text
 
 ## From a Rust build script
 
-The Typst generator is always part of the library. A build script that generates no TypeScript can
-turn off the default features, and with them the TypeScript compiler:
+The Typst generator is always part of the library. A build script that needs no Rust or TypeScript
+bindings turns off the default features, which only add those two generators:
 
 ```toml
 [build-dependencies]
-globetrotter = { version = "0", default-features = false, features = ["rust"] }
+globetrotter = { version = "0", default-features = false }
 ```
 
 Add this output to the same `Outputs` builder used for Rust or JSON, then run the executor as in

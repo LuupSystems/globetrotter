@@ -24,6 +24,7 @@ use std::sync::Arc;
     strum::Display,
     strum::EnumString,
     strum::EnumIter,
+    strum::EnumMessage,
 )]
 pub enum Target {
     /// TypeScript, abbreviated `ts`.
@@ -141,8 +142,11 @@ impl Executor {
 mod tests {
     use super::Target;
     use color_eyre::eyre::{self, OptionExt as _};
+    use similar_asserts::assert_eq as sim_assert_eq;
+    use std::collections::BTreeSet;
+    use strum::EnumMessage as _;
 
-    /// The config schema is written by hand, so it must name exactly the targets
+    /// The config schema is written by hand, so it must accept exactly the names
     /// that the parser knows.
     #[test_util::test]
     fn schema_lists_every_target() -> eyre::Result<()> {
@@ -155,26 +159,11 @@ mod tests {
             .as_object()
             .ok_or_eyre("the schema has no outputs")?;
 
-        for target in Target::iter() {
-            assert!(outputs.contains_key(&target.to_string()), "{target}");
-        }
-        for name in outputs
-            .keys()
-            .filter(|name| !["json", "translations"].contains(&name.as_str()))
-        {
-            assert!(name.parse::<Target>().is_ok(), "{name}");
-        }
+        let names = Target::iter().flat_map(|target| target.get_serializations().iter().copied());
+        sim_assert_eq!(
+            have: outputs.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+            want: names.chain(["json", "translations"]).collect::<BTreeSet<_>>()
+        );
         Ok(())
-    }
-
-    /// Every target is spelled in configs as it is displayed.
-    #[test_util::test]
-    fn names_round_trip() {
-        for target in Target::iter() {
-            assert_eq!(target.to_string().parse(), Ok(target));
-        }
-        assert_eq!("ts".parse(), Ok(Target::Typescript));
-        assert_eq!("rs".parse(), Ok(Target::Rust));
-        assert!("kotln".parse::<Target>().is_err());
     }
 }

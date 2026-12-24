@@ -350,12 +350,12 @@ mod tests {
         Ok(())
     }
 
-    /// Every target takes a path, a mapping with a path, or a list of either, under
-    /// its name or its short form.
-    /// Aliases given side by side all count.
+    /// Every target takes a path or a list of paths, under its name or its short
+    /// form, and TypeScript also a mapping.
+    /// Every path counts, also when an output appears under two names.
     #[test_util::test]
     fn parses_bindings() -> eyre::Result<()> {
-        use crate::{config::v1::Binding, target::Target};
+        use crate::target::Target;
 
         let raw = indoc::indoc! {"
             version: 1
@@ -368,8 +368,8 @@ mod tests {
                 rs: ./out/translations.rs
                 typescript:
                   type: [./out/a.ts, ./out/b.ts]
-                  path: ./out/c.ts
-                typst: [./out/a.typ, { path: ./out/b.typ }]
+                  dts: ./out/c.ts
+                typst: [./out/a.typ, ./out/b.typ]
         "};
         let mut diagnostics = vec![];
         let configs = super::from_str(raw, std::path::Path::new("."), (), None, &mut diagnostics)?;
@@ -379,14 +379,14 @@ mod tests {
         assert_eq!(outputs.json.len(), 2);
         sim_assert_eq!(
             have: outputs.bindings,
-            want: vec![
-                Binding::new(Target::Rust, "./out/translations.rs"),
-                Binding::new(Target::Typescript, "./out/a.ts"),
-                Binding::new(Target::Typescript, "./out/b.ts"),
-                Binding::new(Target::Typescript, "./out/c.ts"),
-                Binding::new(Target::Typst, "./out/a.typ"),
-                Binding::new(Target::Typst, "./out/b.typ"),
-            ]
+            want: super::v1::Outputs::new()
+                .with_binding(Target::Rust, "./out/translations.rs")
+                .with_binding(Target::Typescript, "./out/a.ts")
+                .with_binding(Target::Typescript, "./out/b.ts")
+                .with_binding(Target::Typescript, "./out/c.ts")
+                .with_binding(Target::Typst, "./out/a.typ")
+                .with_binding(Target::Typst, "./out/b.typ")
+                .bindings
         );
         Ok(())
     }
@@ -401,8 +401,8 @@ mod tests {
                 "unknown output `cobol`",
             ),
             (
-                "{ rust: { path: ./out/translations.rs, name: x } }",
-                "unknown `rust` option `name`",
+                "{ typescript: { type: ./out/translations.ts, name: x } }",
+                "unknown `typescript` option `name`",
             ),
             (
                 "{ json: { path: ./out/en.json, indent: 2 } }",

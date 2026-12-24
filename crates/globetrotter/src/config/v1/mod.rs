@@ -287,53 +287,42 @@ pub fn expect_mapping(value: &yaml_spanned::Spanned<Value>) -> Result<&Mapping, 
         })
 }
 
-/// Parses one target's section into a binding per path.
+/// Parses one target's section, a path or a list of paths, into a binding per
+/// path.
 ///
-/// The section is a path, a mapping with a `path`, or a sequence of either.
-/// TypeScript also names the path `type`, `interface` or `dts`.
+/// TypeScript also takes a mapping that names the paths `type`, `interface` or
+/// `dts`.
 ///
 /// # Errors
 ///
 /// Returns an error if the section has another shape or an unknown key.
-pub fn parse_bindings(
+fn parse_bindings(
     target: Target,
     value: &yaml_spanned::Spanned<Value>,
 ) -> Result<Vec<Binding>, ConfigError> {
-    let path_keys: &[&str] = match target {
-        Target::Typescript => &["path", "type", "interface", "dts"],
-        Target::Rust | Target::Typst => &["path"],
-    };
-    match value.as_ref() {
-        Value::String(path) => Ok(vec![Binding::new(target, path)]),
-        Value::Sequence(values) => values
-            .iter()
-            .map(|value| parse_bindings(target, value))
-            .flatten_ok()
-            .collect(),
-        Value::Mapping(mapping) => {
-            reject_unknown_keys(&format!("`{target}` option"), mapping, path_keys)?;
-            let bindings: Vec<_> = mapping
+    let field = format!("`{target}` output");
+    let paths = match (target, value.as_ref()) {
+        (Target::Typescript, Value::Mapping(mapping)) => {
+            reject_unknown_keys(
+                "`typescript` option",
+                mapping,
+                &["type", "interface", "dts"],
+            )?;
+            mapping
                 .values()
-                .map(|paths| parse_patterns(paths, "path"))
+                .map(|paths| parse_patterns(paths, &field))
                 .flatten_ok()
-                .map_ok(|path| Binding::new(target, path.into_inner()))
-                .try_collect()?;
-            if bindings.is_empty() {
-                return Err(ConfigError::MissingKey {
-                    key: "path".to_string(),
-                    message: format!("missing path of the `{target}` output"),
-                    span: value.span().into(),
-                });
-            }
-            Ok(bindings)
+                .try_collect()?
         }
-        other => Err(ConfigError::UnexpectedType {
-            message: format!("`{target}` output must be a path, a mapping or a sequence of them"),
-            expected: vec![Kind::String, Kind::Mapping, Kind::Sequence],
-            found: other.kind(),
-            span: value.span().into(),
-        }),
-    }
+        _ => parse_patterns(value, &field)?,
+    };
+    Ok(paths
+        .into_iter()
+        .map(|path| Binding {
+            target,
+            path: path.into_inner().into(),
+        })
+        .collect())
 }
 
 /// Rejects a mapping with a key that is not one of `expected`.
@@ -794,16 +783,6 @@ pub struct Binding {
     pub path: PathBuf,
 }
 
-impl Binding {
-    /// Creates a binding for `target` at the given path.
-    pub fn new(target: Target, path: impl Into<PathBuf>) -> Self {
-        Self {
-            target,
-            path: path.into(),
-        }
-    }
-}
-
 /// The set of outputs to generate for a single configuration.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
 pub struct Outputs {
@@ -830,7 +809,10 @@ impl Outputs {
     /// Adds a file with bindings for `target`.
     #[must_use]
     pub fn with_binding(mut self, target: Target, path: impl Into<PathBuf>) -> Self {
-        self.bindings.push(Binding::new(target, path));
+        self.bindings.push(Binding {
+            target,
+            path: path.into(),
+        });
         self
     }
 
@@ -838,15 +820,6 @@ impl Outputs {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.json.is_empty() && self.bindings.is_empty()
-    }
-}
-
-impl std::fmt::Display for Outputs {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Outputs")
-            .field("json", &self.json)
-            .field("bindings", &self.bindings)
-            .finish()
     }
 }
 
@@ -989,7 +962,7 @@ impl std::fmt::Display for Config {
                 "inputs",
                 &self.inputs.iter().map(DisplayRepr).collect::<Vec<_>>(),
             )
-            .field("outputs", &DisplayRepr(&self.outputs))
+            .field("outputs", &self.outputs)
             .finish()
     }
 }

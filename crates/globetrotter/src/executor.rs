@@ -1639,7 +1639,7 @@ mod tests {
         Ok(())
     }
 
-    /// Every generated file is excluded without excluding its siblings.
+    /// The configured output files are collected without their siblings.
     #[test_util::test]
     fn output_files_include_all_generated_files() -> eyre::Result<()> {
         use crate::target::Target;
