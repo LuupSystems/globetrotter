@@ -8,6 +8,6 @@ config:
     json: ./generated/translations_{{language}}.json
     typescript:
       type: ./generated/translations.ts
-  # Lets `globetrotter lint` report keys that the code does not use.
+  # Lets `globetrotter lint` report potentially unused keys.
   usages:
     roots: [./src]

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import Handlebars from "handlebars";
 import type { Translations } from "../generated/translations.ts";
 
-export type Language = "en" | "de" | "fr";
+export const languages = ["en", "de", "fr"] as const;
+export type Language = (typeof languages)[number];
 
 type Text = { literal: string } | { template: string };
 
@@ -11,10 +12,13 @@ export function load(language: Language): Translations {
   const file = new URL(`../generated/translations_${language}.json`, import.meta.url);
   const texts: Record<string, Text> = JSON.parse(readFileSync(file, "utf8")).translations;
 
-  const translations = Object.entries(texts).map(([key, text]) => [
+  const translations = Object.entries(texts).map(([key, text]): [string, unknown] => [
     key,
-    // The texts are not HTML, so values are inserted as they are.
-    "literal" in text ? text.literal : Handlebars.compile(text.template, { noEscape: true }),
+    "literal" in text
+      ? text.literal
+      : // The texts are not HTML, and a missing value must not leave a gap.
+        Handlebars.compile(text.template, { noEscape: true, strict: true }),
   ]);
-  return Object.fromEntries(translations);
+  // The JSON and the type are generated from the same catalog.
+  return Object.fromEntries(translations) as Translations;
 }

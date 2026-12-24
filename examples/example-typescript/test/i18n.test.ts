@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { load, type Language } from "../src/i18n.ts";
+import { languages, load, type Language } from "../src/i18n.ts";
 
 const expected: Record<Language, string[]> = {
   en: ["Inbox", "Hello Zoë & Co, you have 3 new messages."],
@@ -8,7 +8,7 @@ const expected: Record<Language, string[]> = {
   fr: ["Boîte de réception", "Bonjour Zoë & Co, vous avez 3 nouveaux messages."],
 };
 
-for (const language of ["en", "de", "fr"] as const) {
+for (const language of languages) {
   test(`renders ${language}`, () => {
     const t = load(language);
     const texts: string[] = [t["inbox.title"], t["inbox.greeting"]({ name: "Zoë & Co", count: 3 })];
@@ -22,6 +22,8 @@ function rejected(t: ReturnType<typeof load>) {
   t["inbox.subtitle"];
   // @ts-expect-error: `count` is missing.
   t["inbox.greeting"]({ name: "Ada" });
+  // @ts-expect-error: `name` is missing.
+  t["inbox.greeting"]({ count: 3 });
   // @ts-expect-error: `name` is a string.
   t["inbox.greeting"]({ name: 42, count: 3 });
   // @ts-expect-error: `count` is a number.
