@@ -12,7 +12,12 @@ public final class Translations {
     private Translations() {}
 
     /** A translation key with the arguments of its template. */
-    public record Message(String key, Map<String, Object> arguments) {}
+    public record Message(String key, Map<String, Object> arguments) {
+        public Message {
+            // `Map.copyOf` rejects null, which an argument of any type may be.
+            arguments = Collections.unmodifiableMap(new HashMap<>(arguments));
+        }
+    }
 
     public static Message message() {
         return new Message("message", Map.of());
@@ -27,7 +32,7 @@ public final class Translations {
         arguments.put("rest", rest);
         arguments.put("text", text);
         arguments.put("whole", whole);
-        return new Message("page.all-types", Collections.unmodifiableMap(arguments));
+        return new Message("page.all-types", arguments);
     }
 
     public static Message pageTitle() {

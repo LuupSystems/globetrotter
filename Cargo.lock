@@ -1352,6 +1352,7 @@ dependencies = [
  "color-eyre",
  "globetrotter-model",
  "indoc",
+ "itertools",
  "similar-asserts",
  "test-util",
 ]

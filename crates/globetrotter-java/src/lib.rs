@@ -114,7 +114,12 @@ pub fn generate(
             private {class}() {{}}
 
             /** A translation key with the arguments of its template. */
-            public record Message(String key, Map<String, Object> arguments) {{}}
+            public record Message(String key, Map<String, Object> arguments) {{
+                public Message {{
+                    // `Map.copyOf` rejects null, which an argument of any type may be.
+                    arguments = Collections.unmodifiableMap(new HashMap<>(arguments));
+                }}
+            }}
         {methods}}}
         ",
         version = env!("CARGO_PKG_VERSION"),
@@ -148,7 +153,7 @@ fn method(function: &Function<'_>) -> String {
             public static Message {name}({parameters}) {{
                 var arguments = new HashMap<String, Object>();
         {puts}
-                return new Message("{key}", Collections.unmodifiableMap(arguments));
+                return new Message("{key}", arguments);
             }}
         "#,
         blank_line = "",

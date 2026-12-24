@@ -17,7 +17,7 @@ end
 ---@param arguments { ["date"]: string, ["for"]: integer, ["is-new"]: boolean, ["ratio"]: number, ["rest"]: any, ["text"]: string, ["whole"]: integer }
 ---@return globetrotter.Message
 function M.page_all_types(arguments)
-  return { key = "page.all-types", arguments = arguments }
+  return { key = "page.all-types", arguments = { ["date"] = arguments["date"], ["for"] = arguments["for"], ["is-new"] = arguments["is-new"], ["ratio"] = arguments["ratio"], ["rest"] = arguments["rest"], ["text"] = arguments["text"], ["whole"] = arguments["whole"] } }
 end
 
 ---@return globetrotter.Message

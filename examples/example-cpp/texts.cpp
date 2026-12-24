@@ -19,7 +19,15 @@ std::string Texts::render(const translations::Message& message) const {
     }
     nlohmann::json arguments;
     for (const auto& [name, argument] : message.arguments) {
-        std::visit([&](const auto& value) { arguments[name] = value; }, argument);
+        std::visit(
+            [&](const auto& value) {
+                if constexpr (std::is_same_v<decltype(value), const std::any&>) {
+                    arguments[name] = std::any_cast<nlohmann::json>(value);
+                } else {
+                    arguments[name] = value;
+                }
+            },
+            argument);
     }
     return inja::render(text.text, arguments);
 }

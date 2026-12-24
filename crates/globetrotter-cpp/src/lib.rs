@@ -104,7 +104,7 @@ pub const NAMING: Naming = Naming {
         "xor_eq",
     ],
     // Compilers and standard headers define macros with these names.
-    taken_functions: &["errno", "linux", "std", "unix"],
+    taken_functions: &["assert", "errno", "linux", "std", "unix"],
     taken_parameters: &["errno", "linux", "std", "unix"],
 };
 
@@ -161,6 +161,7 @@ pub fn generate(translations: &Translations, namespace: &str) -> Result<String, 
 
         #pragma once
 
+        #include <any>
         #include <cstdint>
         #include <map>
         #include <string>
@@ -170,7 +171,7 @@ pub fn generate(translations: &Translations, namespace: &str) -> Result<String, 
         namespace {namespace} {{
 
         /// The value of an argument.
-        using Value = std::variant<std::string, std::int64_t, double, bool>;
+        using Value = std::variant<std::string, std::int64_t, double, bool, std::any>;
 
         /// A translation key with the arguments of its template.
         struct Message {{
@@ -186,7 +187,7 @@ pub fn generate(translations: &Translations, namespace: &str) -> Result<String, 
 
 fn cpp_type(argument_type: ArgumentType) -> &'static str {
     match argument_type {
-        ArgumentType::Any => "Value",
+        ArgumentType::Any => "std::any",
         ArgumentType::String | ArgumentType::Iso8601DateTimeString => "std::string",
         ArgumentType::Number | ArgumentType::Integer => "std::int64_t",
         ArgumentType::Float => "double",

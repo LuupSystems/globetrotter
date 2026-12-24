@@ -14,6 +14,6 @@ func rendersEveryLanguage(language: String, title: String, greeting: String) thr
 }
 
 @Test func declaresTheArgumentTypes() {
-    let greeting = String(describing: type(of: Translations.inboxGreeting))
-    #expect(greeting.hasSuffix("(Int, String) -> Message"))
+    typealias Greeting = @Sendable (Int, String) -> Translations.Message
+    #expect(type(of: Translations.inboxGreeting) == Greeting.self)
 }

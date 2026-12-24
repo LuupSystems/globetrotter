@@ -99,11 +99,12 @@ def app_account_greeting(*, name: str) -> Message:
 {{< /tabs >}}
 
 To show a message, look its key up in the language's JSON and render the text with its arguments.
-The example of each language does this with a template library that is common there:
+The example of each language does this with a template library that is common there, and the one for
+Zig with a few lines of its own:
 
 | Example          | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`    | `boolean`   | `any`            |
 | ---------------- | -------- | -------------- | ----------------------- | ------------------- | ---------- | ----------- | ---------------- |
-| [C++][cpp]       | `cpp`    | `user_sign_in` | `std::string`           | `std::int64_t`      | `double`   | `bool`      | `Value`          |
+| [C++][cpp]       | `cpp`    | `user_sign_in` | `std::string`           | `std::int64_t`      | `double`   | `bool`      | `std::any`       |
 | [C#][csharp]     | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`   | `bool`      | `object?`        |
 | [Dart][dart]     | `dart`   | `userSignIn`   | `String`                | `int`               | `double`   | `bool`      | `Object?`        |
 | [Elixir][elixir] | `elixir` | `user_sign_in` | `String.t()`            | `integer()`         | `number()` | `boolean()` | `term()`         |
@@ -137,9 +138,10 @@ The example of each language does this with a template library that is common th
 - **Arguments:** C++, Go and Java take the arguments by position, sorted by name. Dart, Python, Ruby
   and Swift take them by name, and C#, Kotlin and PHP accept both. Elixir takes one map, Lua one table
   and Zig one struct literal; in Lua and Zig its fields keep the names of the arguments.
-- **Checks:** PHP and Elixir reject a wrong type when the call runs, and the Elixir compiler warns
-  about many of them. Ruby only checks the names; the types are RBS comments. Lua checks nothing by
-  itself: the types are annotations for the
+- **Checks:** PHP rejects a wrong type when the call runs, but converts a value such as `"3"` for a
+  caller without `declare(strict_types=1)`. Elixir rejects it when the call runs, and its compiler
+  warns about many of them. Ruby only checks the names; the types are RBS comments. Lua checks nothing
+  by itself: the types are annotations for the
   [Lua language server](https://luals.github.io/), and a value that is `nil` is missing from the
   arguments.
 - **Packages, namespaces and modules:** Go, Java and Kotlin need the `package` of the file, C++, C# and
@@ -150,7 +152,8 @@ The example of each language does this with a template library that is common th
   that class, and in Elixir a tuple of the key and the arguments.
 - **Several files:** every C++, Dart and Go file declares the type `Message`, so give each C++ file a
   namespace and each Go file a package of its own.
-- **Any value:** `Value` in C++ is a `std::variant` of a string, an integer, a `double` and a `bool`.
+- **Nested modules in Ruby:** `module: User::Translations` opens the module inside `User`, so load
+  `User` first.
 
 ## Commit or generate
 

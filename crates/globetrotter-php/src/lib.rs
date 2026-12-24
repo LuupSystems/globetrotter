@@ -4,6 +4,7 @@ use globetrotter_model::{
     ArgumentType, Translations,
     naming::{self, Case, Naming},
 };
+use itertools::Itertools as _;
 
 /// The names of the generated functions and their parameters.
 pub const NAMING: Naming = Naming {
@@ -33,6 +34,20 @@ pub fn generate(
         NAMING.check_name(name)?;
     }
     let functions = NAMING.functions(translations)?;
+    // PHP does not distinguish the case of function names.
+    let mut names = functions
+        .iter()
+        .map(|it| it.name.to_lowercase())
+        .duplicates();
+    if let Some(name) = names.next() {
+        let same_name = functions
+            .iter()
+            .filter(|it| it.name.eq_ignore_ascii_case(&name));
+        return Err(naming::Error::DuplicateKeys {
+            keys: same_name.map(|it| it.key.to_string()).collect(),
+            name,
+        });
+    }
     let functions: String = functions
         .iter()
         .map(|function| {
@@ -102,6 +117,23 @@ mod tests {
             have: super::generate(&catalog, r"Example\I18n", "Translations")?,
             want: include_str!("../../../test-data/bindings/Translations.php")
                 .replace("{version}", env!("CARGO_PKG_VERSION"))
+        );
+        Ok(())
+    }
+
+    #[test_util::test]
+    fn function_names_ignore_the_case() -> eyre::Result<()> {
+        let catalog = indoc::indoc! {r#"
+            checkout = { en = "Checkout" }
+            check-out = { en = "Check out" }
+        "#};
+        let catalog = Translations::from_str(catalog, 0, true, &mut vec![])?;
+        assert_eq!(
+            super::generate(&catalog, "Example", "Translations"),
+            Err(super::naming::Error::DuplicateKeys {
+                name: "checkout".to_string(),
+                keys: vec!["check-out".to_string(), "checkout".to_string()],
+            })
         );
         Ok(())
     }

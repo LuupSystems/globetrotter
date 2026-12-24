@@ -28,8 +28,8 @@
 </p>
 
 Write each translation once, in a TOML catalog. `globetrotter` turns it into runtime JSON for every
-locale and typed bindings, so the compiler checks every key and argument while the text stays data
-the application loads at runtime. There are bindings for TypeScript, Rust, C++, C#, Dart, Elixir, Go,
+locale and typed bindings, so the compiler or type checker finds a wrong key or argument while the text
+stays data the application loads at runtime. There are bindings for TypeScript, Rust, C++, C#, Dart, Elixir, Go,
 Java, Kotlin, Lua, PHP, Python, Ruby, Swift, Typst and Zig, each with a tested
 [example](https://github.com/LuupSystems/globetrotter/tree/main/examples).
 

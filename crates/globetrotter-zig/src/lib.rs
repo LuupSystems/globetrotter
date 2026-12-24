@@ -71,22 +71,12 @@ pub const NAMING: Naming = Naming {
         "f64",
         "f80",
         "false",
-        "i128",
-        "i16",
-        "i32",
-        "i64",
-        "i8",
         "isize",
         "noreturn",
         "null",
         "std",
         "true",
         "type",
-        "u128",
-        "u16",
-        "u32",
-        "u64",
-        "u8",
         "undefined",
         "usize",
         "void",
@@ -128,7 +118,7 @@ pub fn generate(translations: &Translations) -> Result<String, naming::Error> {
                     return .{{ .key = "{key}", .arguments = {arguments} }};
                 }}
                 "#,
-                name = function.name,
+                name = declared_name(&function.name),
                 key = function.key,
             }
         })
@@ -147,6 +137,19 @@ pub fn generate(translations: &Translations) -> Result<String, naming::Error> {
         {functions}"#,
         version = env!("CARGO_PKG_VERSION"),
     })
+}
+
+/// The name in a function declaration.
+///
+/// Zig has an integer type for every width, such as `u24`, and only a quoted name may
+/// be the same.
+fn declared_name(name: &str) -> String {
+    let width = name.strip_prefix(['i', 'u']).unwrap_or_default();
+    if !width.is_empty() && width.bytes().all(|byte| byte.is_ascii_digit()) {
+        format!(r#"@"{name}""#)
+    } else {
+        name.to_string()
+    }
 }
 
 /// The field for an argument, which keeps its name so that a template engine finds

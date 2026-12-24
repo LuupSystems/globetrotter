@@ -15,14 +15,25 @@ pub fn render(gpa: std.mem.Allocator, language: Language, message: anytype) ![]c
     const text = file.translations.map.get(message.key).?;
 
     // The templates only use `{{name}}`, which needs no template engine.
-    var rendered = text.template orelse return text.literal.?;
-    inline for (@typeInfo(@TypeOf(message.arguments)).@"struct".field_names) |name| {
-        const value = @field(message.arguments, name);
-        const format = if (@TypeOf(value) == []const u8) "{s}" else "{}";
-        const printed = try std.fmt.allocPrint(gpa, format, .{value});
-        rendered = try std.mem.replaceOwned(u8, gpa, rendered, "{{" ++ name ++ "}}", printed);
+    // Every part before a `}}` is some text, a `{{` and a name.
+    const template = text.template orelse return text.literal.?;
+    var rendered: std.ArrayList(u8) = .empty;
+    var parts = std.mem.splitSequence(u8, template, "}}");
+    while (parts.next()) |part| {
+        const start = std.mem.indexOf(u8, part, "{{") orelse {
+            try rendered.appendSlice(gpa, part);
+            continue;
+        };
+        try rendered.appendSlice(gpa, part[0..start]);
+        inline for (@typeInfo(@TypeOf(message.arguments)).@"struct".field_names) |name| {
+            if (std.mem.eql(u8, part[start + 2 ..], name)) {
+                const value = @field(message.arguments, name);
+                const format = if (@TypeOf(value) == []const u8) "{s}" else "{}";
+                try rendered.print(gpa, format, .{value});
+            }
+        }
     }
-    return rendered;
+    return rendered.items;
 }
 
 test "renders every language" {

@@ -38,10 +38,13 @@ pub fn generate(translations: &Translations) -> Result<String, naming::Error> {
                 format!(r#"["{}"]: {lua_type}"#, parameter.argument)
             });
             let (annotation, parameter, arguments) = if fields.is_empty() {
-                (String::new(), "", "{}")
+                (String::new(), "", "{}".to_string())
             } else {
                 let annotation = format!("---@param arguments {{ {fields} }}\n");
-                (annotation, "arguments", "arguments")
+                let arguments = function.join_parameters(|parameter| {
+                    format!(r#"["{0}"] = arguments["{0}"]"#, parameter.argument)
+                });
+                (annotation, "arguments", format!("{{ {arguments} }}"))
             };
             indoc::formatdoc! {r#"
 

@@ -2,6 +2,9 @@ import 'package:example/generated/translations.dart' as translations;
 import 'package:example/texts.dart';
 import 'package:test/test.dart';
 
+typedef Greeting =
+    translations.Message Function({required int count, required String name});
+
 void main() {
   for (final (language, title, greeting) in [
     ('en', 'Inbox', 'Hello Zoë & Co, you have 3 new messages.'),
@@ -23,9 +26,6 @@ void main() {
   }
 
   test('declares the argument types', () {
-    expect(
-      '${translations.inboxGreeting.runtimeType}',
-      '({required int count, required String name}) => Message',
-    );
+    expect(translations.inboxGreeting.runtimeType, Greeting);
   });
 }

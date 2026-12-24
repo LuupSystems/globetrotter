@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 project(example LANGUAGES CXX)
 
-include(CTest)
+enable_testing()
 include(FetchContent)
 
 # inja brings the JSON library that it uses.

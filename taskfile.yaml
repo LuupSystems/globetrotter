@@ -354,12 +354,13 @@ tasks:
   example:ruby:
     desc: "generate, lint, and test the Ruby example (requires ruby)"
     dir: examples/example-ruby
+    env:
+      BUNDLE_FROZEN: "true"
+      BUNDLE_PATH: vendor/bundle
     cmds:
       - rm -rf lib/generated
       - "{{.GLOBETROTTER}} --color never"
       - "{{.GLOBETROTTER}} lint --color never"
-      - bundle config set --local path vendor/bundle
-      - bundle config set --local frozen true
       - bundle install
       - bundle exec ruby test/texts_test.rb
 

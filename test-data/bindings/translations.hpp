@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <any>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -12,7 +13,7 @@
 namespace example::translations {
 
 /// The value of an argument.
-using Value = std::variant<std::string, std::int64_t, double, bool>;
+using Value = std::variant<std::string, std::int64_t, double, bool, std::any>;
 
 /// A translation key with the arguments of its template.
 struct Message {
@@ -24,7 +25,7 @@ inline Message message() {
     return {"message", {}};
 }
 
-inline Message page_all_types(std::string date, std::int64_t for_, bool is_new, double ratio, Value rest, std::string text, std::int64_t whole) {
+inline Message page_all_types(std::string date, std::int64_t for_, bool is_new, double ratio, std::any rest, std::string text, std::int64_t whole) {
     return {"page.all-types", {{"date", std::move(date)}, {"for", for_}, {"is-new", is_new}, {"ratio", ratio}, {"rest", std::move(rest)}, {"text", std::move(text)}, {"whole", whole}}};
 }
 
