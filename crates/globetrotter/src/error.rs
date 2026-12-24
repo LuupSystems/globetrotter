@@ -1,7 +1,6 @@
 //! Errors produced while loading, validating, and generating translations.
 
-use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
-use globetrotter_model::diagnostics::Span;
+use codespan_reporting::diagnostic::Severity;
 use std::path::PathBuf;
 
 /// Counts of the error and warning diagnostics emitted by a run.
@@ -179,69 +178,6 @@ pub enum Error {
 #[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
 #[error("globetrotter failed with {0}")]
 pub struct FailedWithErrors(pub Tally);
-
-/// A translation key that was defined more than once across input files.
-#[derive(thiserror::Error, Debug)]
-#[error("duplicate key {key:?}")]
-pub struct DuplicateKeyError<F: Copy + PartialEq> {
-    /// The duplicated key.
-    pub key: String,
-    /// Definitions in encounter order, with the final one treated as the
-    /// duplicate that triggered the error.
-    pub occurrences: Vec<(Span, F)>,
-}
-
-impl<F> DuplicateKeyError<F>
-where
-    F: Copy + PartialEq,
-{
-    /// Renders this duplicate-key error into diagnostics.
-    ///
-    /// When `all` is `true`, every prior occurrence is highlighted. Otherwise,
-    /// only the most recent prior occurrence is labelled. An empty occurrence
-    /// list produces an unlabelled diagnostic.
-    #[must_use]
-    pub fn to_diagnostics(&self, all: bool) -> Vec<Diagnostic<F>> {
-        let mut labels = vec![];
-
-        match self.occurrences.split_last() {
-            None => {
-                // Without an occurrence, the diagnostic has no source label.
-            }
-            Some((last, rest)) => {
-                if all {
-                    labels.extend(rest.iter().map(|(span, file_id)| {
-                        Label::secondary(*file_id, span.clone())
-                            .with_message(format!("previous use of key `{}`", self.key))
-                    }));
-                } else if let Some((span, file_id)) = rest.last() {
-                    let label = Label::secondary(*file_id, span.clone()).with_message(format!(
-                        "first use of key `{}`{}",
-                        self.key,
-                        if rest.len() > 1 {
-                            format!(" (duplicated {} more time)", rest.len() - 1)
-                        } else {
-                            String::new()
-                        },
-                    ));
-                    labels.push(label);
-                }
-
-                let (span, file_id) = last;
-                labels.push(
-                    Label::primary(*file_id, span.clone())
-                        .with_message("cannot set the same key twice"),
-                );
-            }
-        }
-
-        vec![
-            Diagnostic::error()
-                .with_message(format!("duplicate key `{}`", self.key))
-                .with_labels(labels),
-        ]
-    }
-}
 
 #[cfg(test)]
 mod tests {

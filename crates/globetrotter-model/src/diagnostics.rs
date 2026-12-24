@@ -1,6 +1,6 @@
 //! Source spans and helpers for building diagnostics.
 
-use codespan_reporting::diagnostic::{Diagnostic, Severity};
+use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
 
 /// Identifier for a source file, used when emitting diagnostics.
 pub type FileId = usize;
@@ -67,6 +67,26 @@ where
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.0, f)
     }
+}
+
+/// Reports a translation key that is defined more than once.
+///
+/// Each definition is the file it is in with its span there.
+#[must_use]
+pub fn duplicate_key<F>(
+    key: &str,
+    definitions: impl IntoIterator<Item = Spanned<F>>,
+) -> Diagnostic<F> {
+    let labels = definitions
+        .into_iter()
+        .map(|definition| {
+            Label::primary(definition.inner, definition.span)
+                .with_message(format!("`{key}` is defined here"))
+        })
+        .collect();
+    Diagnostic::error()
+        .with_message(format!("duplicate key `{key}`"))
+        .with_labels(labels)
 }
 
 /// A value paired with its source [`Span`].

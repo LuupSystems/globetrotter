@@ -9,7 +9,7 @@ use crate::{
         settings::{Settings, SettingsLayer},
         v1::{self as config, PathOrGlobPattern},
     },
-    error::{self, Error, FailedWithErrors, IoError, OutputError, Tally},
+    error::{Error, FailedWithErrors, IoError, OutputError, Tally},
     model,
     progress::{Logger, display_path},
 };
@@ -17,7 +17,7 @@ use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
 use futures::future::{Future, TryFutureExt};
 use futures::stream::{self, StreamExt, TryStreamExt};
 use globetrotter_model::{
-    diagnostics::{DiagnosticExt, FileId, Spanned, ToDiagnostics},
+    diagnostics::{DiagnosticExt, FileId, Spanned, ToDiagnostics, duplicate_key},
     lint::{AllowEntry, LintOptions},
     validation::ValidationOptions,
 };
@@ -370,29 +370,20 @@ fn combine_translations(
     diagnostics: &mut Vec<Diagnostic<FileId>>,
 ) -> model::Translations {
     // Detect cross-file duplicates before map insertion can hide an occurrence.
-    let duplicate_keys = files
+    let duplicates = files
         .iter()
         .flat_map(|file| file.translations.0.keys())
         .duplicates();
 
-    for duplicate_key in duplicate_keys {
-        let occurrences = files
-            .iter()
-            .flat_map(|file| {
-                file.translations
-                    .0
-                    .keys()
-                    .filter(|key| key == &duplicate_key)
-                    .map(|key| (key.span.clone(), file.file_id))
-            })
-            .collect();
-
-        let diagnostic = error::DuplicateKeyError {
-            key: duplicate_key.as_ref().clone(),
-            occurrences,
-        };
-
-        diagnostics.extend(diagnostic.to_diagnostics(true));
+    for duplicate in duplicates {
+        let definitions = files.iter().flat_map(|file| {
+            file.translations
+                .0
+                .keys()
+                .filter(|key| key == &duplicate)
+                .map(|key| Spanned::new(key.span.clone(), file.file_id))
+        });
+        diagnostics.push(duplicate_key(duplicate, definitions));
     }
 
     // Merge only after diagnostics capture the source occurrences.
