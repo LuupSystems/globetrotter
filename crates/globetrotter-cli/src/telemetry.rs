@@ -42,12 +42,11 @@ pub struct LoggingOptions {
 }
 
 impl LoggingOptions {
-    /// Returns whether to use colors on `stream`: `always` or `never`.
+    /// Resolves the color choice for `stream`, so that the rules are the same for
+    /// everything the CLI prints.
     ///
     /// Without an explicit choice, that depends on whether `stream` is a terminal
-    /// and on variables such as `NO_COLOR` and `TERM`.
-    /// Everything that prints gets its choice from here, so that the rules are
-    /// the same for all of it.
+    /// and on variables such as `NO_COLOR` and `TERM`, as in clap's help text.
     pub fn color_choice(&self, stream: &impl anstream::stream::RawStream) -> ColorChoice {
         match self.color_choice {
             None | Some(ColorChoice::Auto) => match anstream::AutoStream::choice(stream) {

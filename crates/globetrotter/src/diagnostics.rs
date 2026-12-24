@@ -17,7 +17,8 @@ use tokio::sync::{Mutex, RwLock};
 #[derive(Clone)]
 pub struct Printer {
     writer: Arc<Mutex<term::StylesWriter<'static, term::termcolor::StandardStream>>>,
-    use_color: bool,
+    /// Whether diagnostics are written with colors.
+    pub(crate) use_color: bool,
     diagnostic_config: term::Config,
     files: Arc<RwLock<SourceFiles>>,
 }
@@ -88,7 +89,9 @@ impl Printer {
     /// Renders a diagnostic to a string for printing above a progress bar, where
     /// the normal streaming writer cannot be used directly.
     ///
-    /// It has ANSI colors if the printer uses colors.
+    /// It has ANSI colors if the printer uses colors, which
+    /// [`ColorChoice::AlwaysAnsi`](term::termcolor::ColorChoice::AlwaysAnsi) makes
+    /// sure of.
     ///
     /// # Errors
     ///

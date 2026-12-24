@@ -60,9 +60,9 @@ fn json_events_are_objects_without_colors() -> eyre::Result<()> {
     Ok(())
 }
 
-/// Progress, logs, diagnostics and the final error follow one color choice.
+/// Piped progress, logs, diagnostics and errors are colored only on request.
 #[test_util::test]
-fn all_output_follows_the_color_choice() -> eyre::Result<()> {
+fn piped_output_follows_the_color_choice() -> eyre::Result<()> {
     let directory = tempfile::tempdir()?;
     std::fs::write(
         directory.path().join("globetrotter.yaml"),
@@ -74,26 +74,21 @@ fn all_output_follows_the_color_choice() -> eyre::Result<()> {
               outputs: { json: out/en.json }
         "},
     )?;
-    let run = |catalog: &str, arguments: &[&str]| -> eyre::Result<Output> {
+    let run = |catalog: &str, arguments: &[&str]| -> eyre::Result<String> {
         std::fs::write(directory.path().join("catalog.toml"), catalog)?;
-        Ok(Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+        let output = Command::new(env!("CARGO_BIN_EXE_globetrotter"))
             .current_dir(directory.path())
+            .env_remove("RUST_LOG")
+            .env_remove("LOG_FORMAT")
+            .env_remove("GLOBETROTTER_COLOR")
             .env_remove("CLICOLOR_FORCE")
             .args(["--log", "debug"])
             .args(arguments)
-            .output()?)
-    };
-    let is_colored = |output: &[u8], text: &str| -> eyre::Result<bool> {
-        let output = std::str::from_utf8(output)?;
-        let line = output
-            .lines()
-            .find(|line| line.contains(text))
-            .ok_or_else(|| eyre::eyre!("no `{text}` in {output}"))?;
-        Ok(line.contains('\x1b'))
+            .output()?;
+        Ok(String::from_utf8([output.stdout, output.stderr].concat())?)
     };
 
-    // The output is piped, so only an explicit choice turns colors on.
-    for (arguments, want) in [
+    for (arguments, colored) in [
         (&["--color", "always"][..], true),
         (&["--color", "never"], false),
         (&["--color", "auto"], false),
@@ -101,13 +96,22 @@ fn all_output_follows_the_color_choice() -> eyre::Result<()> {
     ] {
         let success = run("greeting.en = 'Hello'", arguments)?;
         let failure = run("greeting.en = 1", arguments)?;
+        // One line each of the progress, the logs, a diagnostic and the error.
         for (output, text) in [
-            (&success.stdout, "wrote"),
-            (&success.stdout, "DEBUG"),
-            (&failure.stderr, "error"),
-            (&failure.stderr, "globetrotter failed"),
+            (&success, "wrote"),
+            (&success, "DEBUG"),
+            (&failure, "must be a string"),
+            (&failure, "globetrotter failed"),
         ] {
-            assert_eq!(is_colored(output, text)?, want, "{arguments:?}: {text}");
+            let line = output
+                .lines()
+                .find(|line| line.contains(text))
+                .ok_or_else(|| eyre::eyre!("no `{text}` in {output}"))?;
+            assert_eq!(line.contains('\x1b'), colored, "{arguments:?}: {line:?}");
+        }
+        if !colored {
+            assert!(!success.contains('\x1b'), "{success:?}");
+            assert!(!failure.contains('\x1b'), "{failure:?}");
         }
     }
     Ok(())

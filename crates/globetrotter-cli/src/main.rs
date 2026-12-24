@@ -47,10 +47,10 @@ impl Globetrotter {
     /// # Errors
     ///
     /// Returns an error if configuration files cannot be loaded or parsed.
-    pub async fn new(options: options::Options) -> eyre::Result<Self> {
-        let diagnostic_printer =
-            DiagnosticsPrinter::new(options.logging.color_choice(&std::io::stderr()));
-
+    pub async fn new(
+        options: options::Options,
+        diagnostic_printer: DiagnosticsPrinter,
+    ) -> eyre::Result<Self> {
         let mut config_file_paths = futures::stream::iter(&options.config_paths)
             .map(|config_path| async move {
                 let config_path = tokio::fs::canonicalize(&config_path)
@@ -172,12 +172,16 @@ async fn main() -> eyre::Result<std::process::ExitCode> {
     let start = std::time::Instant::now();
     let mut options = options::Options::parse();
 
-    // Errors are reported on stderr, and progress and logs on stdout.
+    // Diagnostics and the final error go to stderr.
+    let color_choice = options.logging.color_choice(&std::io::stderr());
     let mut error_report = color_eyre::config::HookBuilder::default();
-    if options.logging.color_choice(&std::io::stderr()) == ColorChoice::Never {
+    if color_choice == ColorChoice::Never {
         error_report = error_report.theme(color_eyre::config::Theme::new());
     }
     error_report.install()?;
+    let diagnostic_printer = DiagnosticsPrinter::new(color_choice);
+
+    // Progress and logs go to stdout.
     let use_color = options.logging.color_choice(&std::io::stdout()) != ColorChoice::Never;
     colored::control::set_override(use_color);
     telemetry::setup_logging(
@@ -187,7 +191,7 @@ async fn main() -> eyre::Result<std::process::ExitCode> {
     )?;
 
     let command = options.command.take();
-    let globetrotter = Globetrotter::new(options).await?;
+    let globetrotter = Globetrotter::new(options, diagnostic_printer).await?;
     let exit_code = match command {
         None => {
             globetrotter.execute().await?;
