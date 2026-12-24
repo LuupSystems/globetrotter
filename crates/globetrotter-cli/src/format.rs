@@ -97,6 +97,7 @@ impl crate::Globetrotter {
 
         // Format or verify every unique translation file.
         let mut unformatted = 0;
+        let mut writes = Vec::new();
         for (path, settings) in &paths {
             let original = tokio::fs::read_to_string(path)
                 .await
@@ -119,16 +120,21 @@ impl crate::Globetrotter {
             } else if settings.dry_run {
                 print_line(format_args!("would format {}", display_path.display()))?;
             } else {
-                tokio::fs::write(path, &formatted)
-                    .await
-                    .wrap_err_with(|| eyre::eyre!("failed to write: {path:?}"))?;
-                tracing::info!(path = %display_path.display(), "formatted");
+                writes.push((path, display_path, formatted));
             }
         }
 
         // Check mode reports every unformatted file before failing.
         if options.check && unformatted > 0 {
             eyre::bail!("{unformatted} translation file(s) are not formatted");
+        }
+
+        // Write only now, so that an invalid file leaves all others unchanged.
+        for (path, display_path, formatted) in writes {
+            tokio::fs::write(path, formatted)
+                .await
+                .wrap_err_with(|| eyre::eyre!("failed to write: {path:?}"))?;
+            tracing::info!(path = %display_path.display(), "formatted");
         }
 
         Ok(())
