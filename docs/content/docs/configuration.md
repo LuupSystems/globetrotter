@@ -156,8 +156,8 @@ outputs:
   typst: ./generated/translations.typ
 ```
 
-`{{language}}` is the only placeholder. Every output needs a file of its own: a JSON path without
-`{{language}}` works for a single language only, and two builds cannot write the same file.
+Every output needs a file of its own. A JSON path without `{{language}}`, its only placeholder, works
+for a single language only, and two builds cannot write the same file.
 
 `globetrotter` creates missing directories, and writes nothing unless it could generate every output
 of every build. [Generated outputs]({{< ref "outputs.md" >}}) shows what each file holds, and

@@ -118,15 +118,15 @@ pub(crate) async fn write_to_file(path: &Path, data: impl AsRef<[u8]>) -> Result
 
 /// Returns the file that writing to `path` creates or replaces.
 ///
-/// Two spellings of one file, such as through a symlinked directory, give the
-/// same path even if the file does not exist yet.
-fn destination(path: &Path) -> PathBuf {
-    path.ancestors()
-        .find_map(|existing| {
-            let rest = path.strip_prefix(existing).ok()?;
-            Some(existing.canonicalize().ok()?.join(rest))
-        })
-        .unwrap_or_else(|| path.to_path_buf())
+/// Two spellings of one file, such as a relative path or one through a symlinked
+/// directory, give the same path even if the file does not exist yet.
+fn destination(path: &Path) -> std::io::Result<PathBuf> {
+    let path = std::path::absolute(path)?;
+    let resolved = path.ancestors().find_map(|existing| {
+        let rest = path.strip_prefix(existing).ok()?;
+        Some(existing.canonicalize().ok()?.join(rest))
+    });
+    Ok(resolved.unwrap_or(path))
 }
 
 pub(crate) fn resolve_path(base_dir: Option<&Path>, path: &Path) -> PathBuf {
@@ -274,8 +274,7 @@ pub(crate) struct Output {
 
 /// Everything one config generates.
 struct GeneratedConfig {
-    /// The config's name and file, for error messages.
-    owner: String,
+    config_file: Arc<config::ConfigFile<FileId>>,
     settings: Settings,
     outputs: Vec<Output>,
 }
@@ -477,8 +476,8 @@ fn limit_keys(max_keys: Option<usize>, translations: &mut model::Translations) {
 
 /// Drives the staged translation pipeline for a set of configs.
 ///
-/// Configs may execute concurrently. Within one config, source diagnostics and
-/// catalog validation must succeed before any output future is polled.
+/// Within one config, source diagnostics and catalog validation must succeed
+/// before any output future is polled.
 pub struct Executor {
     /// The caller's settings overrides, applied over each config's own
     /// settings by [`Settings::resolve`].
@@ -824,7 +823,7 @@ impl Executor {
         let outputs = futures::future::try_join_all(output_futures).await?;
 
         Ok(GeneratedConfig {
-            owner: self.config_owner(&config_file).await?,
+            config_file,
             settings,
             outputs: outputs.into_iter().flatten().collect(),
         })
@@ -853,12 +852,17 @@ impl Executor {
         for config in &generated {
             for output in &config.outputs {
                 for path in &output.paths {
-                    let writer = format!("`{}` of {}", output.name, config.owner);
-                    if let Some(first) = writers.insert(destination(path), writer.clone()) {
+                    let destination =
+                        destination(path).map_err(|source| IoError::new(path, source))?;
+                    if let Some((other_config, other)) =
+                        writers.insert(destination, (config, output))
+                    {
+                        let first = self.config_owner(&other_config.config_file).await?;
+                        let second = self.config_owner(&config.config_file).await?;
                         return Err(Error::SharedOutputFile {
                             path: path.clone(),
-                            first,
-                            second: writer,
+                            first: format!("`{}` of {first}", other.name),
+                            second: format!("`{}` of {second}", output.name),
                         });
                     }
                 }
@@ -1676,6 +1680,19 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    /// A relative path and its absolute form are one file, whose directory does not
+    /// have to exist.
+    #[test_util::test]
+    fn destination_is_absolute() -> eyre::Result<()> {
+        let relative = Path::new("missing-directory").join("en.json");
+        let absolute = std::env::current_dir()?.join(&relative);
+        assert_eq!(
+            super::destination(&relative)?,
+            super::destination(&absolute)?
+        );
         Ok(())
     }
 

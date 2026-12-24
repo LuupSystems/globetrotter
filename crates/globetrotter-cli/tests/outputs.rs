@@ -1,4 +1,4 @@
-//! Generation writes every output or none, each to a file of its own.
+//! Files are written only once every output is generated and has its own file.
 
 use color_eyre::eyre;
 use std::path::Path;
@@ -134,6 +134,9 @@ fn unknown_path_placeholders_are_errors() -> eyre::Result<()> {
 fn nothing_is_written_unless_everything_is_generated() -> eyre::Result<()> {
     let directory = tempfile::tempdir()?;
     let root = directory.path();
+    let existing = root.join("out").join("web_en.json");
+    std::fs::create_dir(root.join("out"))?;
+    std::fs::write(&existing, "previous")?;
     // Both keys have the Rust variant name `SignIn`.
     std::fs::write(
         root.join("ambiguous.toml"),
@@ -163,7 +166,8 @@ fn nothing_is_written_unless_everything_is_generated() -> eyre::Result<()> {
     let stderr = String::from_utf8(result.stderr)?;
     assert!(!result.status.success());
     assert!(stderr.contains("SignIn"), "{stderr}");
-    assert!(!root.join("out").exists());
+    assert_eq!(std::fs::read_to_string(&existing)?, "previous");
+    assert_eq!(std::fs::read_dir(root.join("out"))?.count(), 1);
     Ok(())
 }
 
@@ -184,7 +188,8 @@ fn repeated_languages_are_one_output() -> eyre::Result<()> {
     )?;
     let stdout = String::from_utf8(result.stdout)?;
     assert!(result.status.success(), "{stdout}");
-    assert_eq!(stdout.matches("out/en.json").count(), 1, "{stdout}");
+    let english = Path::new("out").join("en.json").display().to_string();
+    assert_eq!(stdout.matches(&english).count(), 1, "{stdout}");
     #[cfg(feature = "typst")]
     {
         let typst = std::fs::read_to_string(root.join("out/t.typ"))?;
@@ -192,6 +197,7 @@ fn repeated_languages_are_one_output() -> eyre::Result<()> {
             typst.contains(r#"#let languages = ("en", "de")"#),
             "{typst}"
         );
+        assert_eq!(typst.matches(r#""en": ("#).count(), 1, "{typst}");
     }
     Ok(())
 }
