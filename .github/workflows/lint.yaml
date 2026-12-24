@@ -42,7 +42,7 @@ jobs:
         run: task audit
       - name: Check for unused dependencies
         run: task unused-dependencies
-      - name: Lint (all feature combinations × targets)
+      - name: Lint (feature combinations × targets)
         run: task lint:fc
 
   spellcheck:

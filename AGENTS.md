@@ -11,6 +11,7 @@ Before changing an area that a decision governs, read its architecture decision 
 - [ADR 3](adr/0003-usage-analysis-is-syntactic-and-counts-only-literal-evidence.md): unused-key detection and call checks
 - [ADR 4](adr/0004-the-library-leaves-heavy-features-off-by-default.md): default features of the library and the CLI
 - [ADR 5](adr/0005-the-template-engine-is-configured-never-guessed.md): template engine resolution
+- [ADR 6](adr/0006-output-languages-are-tested-together.md): the feature combinations CI tests
 
 A change that alters a recorded decision adds a new ADR that supersedes the old one and sets the old one's status to `superseded by [ADR N](NNNN-….md)`.
 An accepted ADR is otherwise a record: fix its facts and code pointers, never its decision.
@@ -30,7 +31,8 @@ An accepted ADR is otherwise a record: fix its facts and code pointers, never it
 
 Run the tasks in `taskfile.yaml` rather than the cargo commands behind them; they carry the flags CI uses.
 
-- `task test:fc` and `task lint:fc` are the gates CI runs, across every feature combination and, for lint, every target.
+- `task test:fc` and `task lint:fc` are the gates CI runs, across a few feature combinations and, for lint, every target.
+  The output languages are always enabled together, see [ADR 6](adr/0006-output-languages-are-tested-together.md).
 - `task test` and `task check` are the fast inner loop.
 - `task test:typst` compiles the Typst runtime tests and the Typst example and needs `typst` from `mise.toml`.
 - `task format` formats the workspace.

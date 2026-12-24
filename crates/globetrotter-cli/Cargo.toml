@@ -48,15 +48,16 @@ rayon = ["globetrotter/rayon"]
 llm-judge = ["globetrotter/llm-judge"]
 
 [package.metadata.cargo-fc]
-# Language selectors are independent alternatives in the matrix. The `default` row
-# still exercises the shipped CLI with every backend enabled together.
-mutually_exclusive_features = [[
+exclude_features = [
+  # `default` turns on all output languages, so they are tested together.
   "typescript",
   "rust",
   "golang",
   "python",
   "typst",
-]]
+  # Only forwards to the model crate, whose own matrix covers it.
+  "rayon",
+]
 
 [package.metadata.docs.rs]
 all-features = true
