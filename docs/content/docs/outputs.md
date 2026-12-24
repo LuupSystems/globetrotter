@@ -101,30 +101,40 @@ def app_account_greeting(*, name: str) -> Message:
 To show a message, look its key up in the language's JSON and render the text with its arguments.
 The example of each language does this with a template library that is common there:
 
-| Example       | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`     |
-| ------------- | -------- | -------------- | ----------------------- | ------------------- | --------- | --------- | --------- |
-| [C#][csharp]  | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`  | `bool`    | `object?` |
-| [Go][go]      | `golang` | `UserSignIn`   | `string`                | `int64`             | `float64` | `bool`    | `any`     |
-| [Java][java]  | `java`   | `userSignIn`   | `String`                | `long`              | `double`  | `boolean` | `Object`  |
-| [Kotlin][kt]  | `kotlin` | `userSignIn`   | `String`                | `Long`              | `Double`  | `Boolean` | `Any?`    |
-| [Python][py]  | `python` | `user_sign_in` | `str`                   | `int`               | `float`   | `bool`    | `object`  |
+| Example          | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`            |
+| ---------------- | -------- | -------------- | ----------------------- | ------------------- | --------- | --------- | ---------------- |
+| [C++][cpp]       | `cpp`    | `user_sign_in` | `std::string`           | `std::int64_t`      | `double`  | `bool`    | `Value`          |
+| [C#][csharp]     | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`  | `bool`    | `object?`        |
+| [Dart][dart]     | `dart`   | `userSignIn`   | `String`                | `int`               | `double`  | `bool`    | `Object?`        |
+| [Go][golang]     | `golang` | `UserSignIn`   | `string`                | `int64`             | `float64` | `bool`    | `any`            |
+| [Java][java]     | `java`   | `userSignIn`   | `String`                | `long`              | `double`  | `boolean` | `Object`         |
+| [Kotlin][kotlin] | `kotlin` | `userSignIn`   | `String`                | `Long`              | `Double`  | `Boolean` | `Any?`           |
+| [Python][python] | `python` | `user_sign_in` | `str`                   | `int`               | `float`   | `bool`    | `object`         |
+| [Swift][swift]   | `swift`  | `userSignIn`   | `String`                | `Int`               | `Double`  | `Bool`    | `any Sendable`   |
+| [Zig][zig]       | `zig`    | `userSignIn`   | `[]const u8`            | `i64`               | `f64`     | `bool`    | `std.json.Value` |
 
+[cpp]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-cpp
 [csharp]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-csharp
-[go]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang
+[dart]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-dart
+[golang]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang
 [java]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-java
-[kt]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-kotlin
-[py]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python
+[kotlin]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-kotlin
+[python]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python
+[swift]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-swift
+[zig]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-zig
 
 - **Names:** a keyword gets a trailing underscore, so an argument `for` is the parameter `for_`. Keys
   and arguments have to start with a letter and use only ASCII letters, digits, spaces and `_-.:/`,
   and two of them that become the same name are an error.
-- **Argument order:** the parameters are sorted by name. Go and Java take them by position, Python
-  takes them by name, and C# and Kotlin accept both.
-- **Packages and namespaces:** Go, Java and Kotlin need the `package` of the file, and C# its
-  `namespace`, as in `golang: { path: ./translations/translations.go, package: translations }`.
-- **Classes:** in C#, Java and Kotlin the functions are members of a class that is named like the
-  file, such as `Translations` in `Translations.java`. Every Go file declares the type `Message`, so
-  give each one a package of its own.
+- **Argument order:** the parameters are sorted by name. C++, Go and Java take them by position, Dart,
+  Python and Swift take them by name, and C# and Kotlin accept both. Zig takes one struct literal,
+  such as `.{ .name = "Ada" }`, whose fields keep the names of the arguments.
+- **Packages and namespaces:** Go, Java and Kotlin need the `package` of the file, and C++ and C# its
+  `namespace`, as in `cpp: { path: ./translations.hpp, namespace: example::translations }`.
+- **Classes:** in C#, Java, Kotlin and Swift the functions are members of a type that is named like
+  the file, such as `Translations` in `Translations.java`. Every C++, Dart and Go file declares the
+  type `Message`, so give each C++ file a namespace and each Go file a package of its own.
+- **Any value:** `Value` in C++ is a `std::variant` of a string, an integer, a `double` and a `bool`.
 
 ## Commit or generate
 

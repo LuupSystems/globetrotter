@@ -105,6 +105,7 @@ pub fn generate(
 
         package {package};
 
+        import java.util.Collections;
         import java.util.HashMap;
         import java.util.Map;
 
@@ -147,7 +148,7 @@ fn method(function: &Function<'_>) -> String {
             public static Message {name}({parameters}) {{
                 var arguments = new HashMap<String, Object>();
         {puts}
-                return new Message("{key}", arguments);
+                return new Message("{key}", Collections.unmodifiableMap(arguments));
             }}
         "#,
         blank_line = "",

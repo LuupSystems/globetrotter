@@ -3,6 +3,7 @@
 
 package com.example.i18n;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -26,7 +27,7 @@ public final class Translations {
         arguments.put("rest", rest);
         arguments.put("text", text);
         arguments.put("whole", whole);
-        return new Message("page.all-types", arguments);
+        return new Message("page.all-types", Collections.unmodifiableMap(arguments));
     }
 
     public static Message pageTitle() {

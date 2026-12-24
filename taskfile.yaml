@@ -141,9 +141,11 @@ tasks:
       - rm -rf goreleaser-dist
       - task: clean:build
       # What the example tasks write.
+      - rm -rf examples/example-cpp/build examples/example-cpp/generated
       - rm -rf examples/example-csharp/Generated
       - rm -rf examples/example-csharp/bin examples/example-csharp/obj
       - rm -rf examples/example-csharp/tests/bin examples/example-csharp/tests/obj
+      - rm -rf examples/example-dart/.dart_tool examples/example-dart/lib/generated
       - rm -rf examples/example-golang/translations
       - rm -rf examples/example-java/src/main/java/example/generated
       - rm -rf examples/example-java/src/main/resources/translations examples/example-java/target
@@ -151,8 +153,12 @@ tasks:
       - rm -rf examples/example-kotlin/src/main/resources/translations examples/example-kotlin/build
       - rm -rf examples/example-kotlin/.gradle examples/example-kotlin/.kotlin
       - rm -rf examples/example-python/generated examples/example-python/.venv
+      - rm -rf examples/example-swift/.build
+      - rm -rf examples/example-swift/Sources/Example/Generated
+      - rm -rf examples/example-swift/Sources/Example/Resources
       - rm -rf examples/example-typst/generated
       - rm -rf examples/example-typescript/generated examples/example-typescript/node_modules
+      - rm -rf examples/example-zig/.zig-cache examples/example-zig/src/generated
       - rm -rf docs/public docs/resources docs/.hugo_build.lock
 
   clean:build:
@@ -241,6 +247,17 @@ tasks:
       - cargo nextest run -P default -p globetrotter-typst --run-ignored all {{.CLI_ARGS}}
       - task: example:typst
 
+  example:cpp:
+    desc: "generate, lint, and test the C++ example (requires cmake and a C++17 compiler)"
+    dir: examples/example-cpp
+    cmds:
+      - rm -rf generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - cmake -S . -B build
+      - cmake --build build
+      - ctest --test-dir build --output-on-failure
+
   example:csharp:
     desc: "generate, lint, and test the C# example (requires dotnet)"
     dir: examples/example-csharp
@@ -249,6 +266,17 @@ tasks:
       - "{{.GLOBETROTTER}} --color never"
       - "{{.GLOBETROTTER}} lint --color never"
       - dotnet run --project tests
+
+  example:dart:
+    desc: "generate, lint, and test the Dart example (requires dart)"
+    dir: examples/example-dart
+    cmds:
+      - rm -rf lib/generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - dart pub get --enforce-lockfile
+      - dart analyze --fatal-infos
+      - dart test
 
   example:golang:
     desc: "generate, lint, and test the Go example (requires go)"
@@ -287,6 +315,15 @@ tasks:
       - uv run --locked mypy
       - uv run --locked test_i18n.py
 
+  example:swift:
+    desc: "generate, lint, and test the Swift example (requires swift)"
+    dir: examples/example-swift
+    cmds:
+      - rm -rf Sources/Example/Generated Sources/Example/Resources
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - swift test --force-resolved-versions
+
   example:typescript:
     desc: "generate, lint, type-check, and test the TypeScript example (requires node)"
     dir: examples/example-typescript
@@ -307,6 +344,15 @@ tasks:
       - "{{.GLOBETROTTER}} lint --config globetrotter.yaml --color never"
       - typst compile --root ../.. invoice.typ generated/invoice.pdf
       - typst compile --root ../.. --input lang=de invoice.typ generated/invoice-de.pdf
+
+  example:zig:
+    desc: "generate, lint, and test the Zig example (requires zig)"
+    dir: examples/example-zig
+    cmds:
+      - rm -rf src/generated
+      - "{{.GLOBETROTTER}} --color never"
+      - "{{.GLOBETROTTER}} lint --color never"
+      - zig test src/texts.zig
 
   test:fc:
     desc: "test cargo workspace for the feature combinations of the cargo-fc matrix"

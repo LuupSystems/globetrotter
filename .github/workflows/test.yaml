@@ -86,12 +86,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { example: cpp, tools: cmake }
           - { example: csharp, tools: dotnet }
+          - { example: dart, tools: dart }
           - { example: golang, tools: go }
           - { example: java, tools: java maven }
           - { example: kotlin, tools: java gradle }
           - { example: python, tools: uv }
+          - { example: swift, tools: swift }
           - { example: typescript, tools: node }
+          - { example: zig, tools: zig }
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5

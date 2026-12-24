@@ -87,6 +87,46 @@ checksum = "sha256:19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6
 url = "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/typst/typst/releases/assets/480303335"
 
+[[tools.cmake]]
+version = "4.5.2"
+backend = "aqua:Kitware/CMake"
+specifiers = ["latest"]
+
+[tools.cmake."platforms.linux-x64"]
+checksum = "sha256:0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a"
+checksum_source = "mise-versions"
+url = "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz"
+url_api = "https://api.github.com/repos/Kitware/CMake/releases/assets/902424429"
+
+[tools.cmake."platforms.macos-arm64"]
+checksum = "sha256:55d0cc30ab949dfa074a84cce5b90b45554ed035e032cd6470bc8dae09e86778"
+checksum_source = "mise-versions"
+url = "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz"
+url_api = "https://api.github.com/repos/Kitware/CMake/releases/assets/902427045"
+
+[tools.cmake."platforms.windows-x64"]
+checksum = "sha256:146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d"
+checksum_source = "mise-versions"
+url = "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip"
+url_api = "https://api.github.com/repos/Kitware/CMake/releases/assets/902438106"
+
+[[tools.dart]]
+version = "3.14.5"
+backend = "http:dart"
+specifiers = ["latest"]
+
+[tools.dart."platforms.linux-x64"]
+checksum = "sha256:a3adc63537fd9b84a3cc53bd3efff002f9360afb73ca9da6c43e1295e1b1051c"
+url = "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.5/sdk/dartsdk-linux-x64-release.zip"
+
+[tools.dart."platforms.macos-arm64"]
+checksum = "sha256:d2d889b38065b497a713ec766c88c73e2f057a3f47b0217b003e3aadcecbb57f"
+url = "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.5/sdk/dartsdk-macos-arm64-release.zip"
+
+[tools.dart."platforms.windows-x64"]
+checksum = "sha256:179396a62dfd606ee357569587fd7a19fdb37a97470394fde0c2130059ad1449"
+url = "https://storage.googleapis.com/dart-archive/channels/stable/release/3.14.5/sdk/dartsdk-windows-x64-release.zip"
+
 [[tools.dotnet]]
 version = "11.0.101"
 backend = "core:dotnet"
@@ -383,6 +423,27 @@ url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz"
 [tools.node."platforms.windows-x64"]
 checksum = "sha256:d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e"
 url = "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip"
+
+[[tools.swift]]
+version = "6.3.2"
+backend = "core:swift"
+specifiers = ["latest"]
+
+[tools.swift.options]
+swift_platform = "ubuntu24.04"
+
+[tools.swift."platforms.linux-x64"]
+checksum = "sha256:827b2e935b52425068729d277148f286b37886231299d71f9136bcffd7084339"
+url = "https://download.swift.org/swift-6.3.2-release/ubuntu2404/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE-ubuntu24.04.tar.gz"
+
+[[tools.swift]]
+version = "6.3.2"
+backend = "core:swift"
+specifiers = ["latest"]
+
+[tools.swift."platforms.macos-arm64"]
+checksum = "sha256:3dd8da736318b6f0a5d7c01b039dd8511f7994cababf9b10534dce1b19ccdca7"
+url = "https://download.swift.org/swift-6.3.2-release/xcode/swift-6.3.2-RELEASE/swift-6.3.2-RELEASE-osx.pkg"
 
 [[tools.task]]
 version = "3.54.0"
