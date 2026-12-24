@@ -86,10 +86,10 @@ strict: true
 
 - **`engine`:** how placeholders are read; `handlebars` reads `{{name}}`. Without an engine, `lint`
   skips the template checks.
-- **`check_templates`:** compiles every template while generating. On by default, so a catalog with
-  placeholders needs `engine: handlebars`; with another engine or none, set it to `false`.
-- **`strict`:** stops generation on a problem such as a missing translation. On by default; with
-  `strict: false`, it is a warning. `globetrotter lint` follows only the `--strict` flag.
+- **`check_templates`:** compiles every template while generating. On by default. It supports only
+  Handlebars, so set it to `false` for a catalog with arguments that has another engine or none.
+- **`strict`:** turns warnings, such as a missing translation, into errors that stop generation. On by
+  default. `globetrotter lint` follows only the `--strict` flag.
 
 The [CLI flags]({{< ref "cli.md" >}}) `--engine`, `--check` and `--strict` override these for one
 run.

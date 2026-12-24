@@ -92,7 +92,7 @@
         },
         "strict": {
           "type": "boolean",
-          "description": "Whether a problem while generating, such as a missing translation, is an error instead of a warning. Defaults to true. Lint follows only the --strict flag."
+          "description": "Turn warnings while generating, such as a missing translation, into errors. Defaults to true. Lint follows only the --strict flag."
         },
         "check_templates": {
           "type": "boolean",
