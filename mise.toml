@@ -13,6 +13,8 @@ actionlint = "latest"
 "github:romnn/ghost-shot" = { version = "latest", minimum_release_age = "0" }
 # Compiles the Typst runtime tests and example.
 "aqua:typst/typst" = "latest"
+# Runs the TypeScript example.
+node = "latest"
 
 # Documentation site (docs/, Hugo with the recto theme).
 # - go: the theme is a Hugo module, so `hugo` shells out to `go` at build time.

@@ -1,0 +1,16 @@
+[page.title]
+en = "Your inbox"
+de = "Dein Posteingang"
+fr = "Votre boîte de réception"
+
+[page.greeting]
+en = "Hello {{name}}"
+de = "Hallo {{name}}"
+fr = "Bonjour {{name}}"
+arguments = { name = "string" }
+
+[page.unread]
+en = "{{count}} unread messages"
+de = "{{count}} ungelesene Nachrichten"
+fr = "{{count}} messages non lus"
+arguments = { count = "integer" }

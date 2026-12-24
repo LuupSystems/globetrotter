@@ -138,8 +138,8 @@ tasks:
       # The `dist` directory `.goreleaser.yaml` names.
       - rm -rf goreleaser-dist
       - task: clean:build
-      # The modules and PDFs `task example:typst` writes.
-      - rm -rf examples/example-typst/generated
+      # What the example tasks write.
+      - rm -rf examples/*/generated examples/*/node_modules
       - rm -rf docs/public docs/resources docs/.hugo_build.lock
 
   clean:build:
@@ -227,6 +227,16 @@ tasks:
     cmds:
       - cargo nextest run -P default -p globetrotter-typst --run-ignored all {{.CLI_ARGS}}
       - task: example:typst
+
+  example:typescript:
+    desc: "generate, lint, type-check, and test the TypeScript example (requires node)"
+    dir: examples/example-typescript
+    cmds:
+      - npm ci --no-fund --no-audit
+      - cargo run -q -p globetrotter-cli -- --color never
+      - cargo run -q -p globetrotter-cli -- lint --color never
+      - npm run check
+      - npm test
 
   example:typst:
     desc: "generate, lint, and compile the Typst example (requires typst)"

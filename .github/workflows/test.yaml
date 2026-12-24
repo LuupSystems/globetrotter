@@ -61,6 +61,25 @@ jobs:
       - name: Typst tests and example
         run: task test:typst
 
+  typescript:
+    name: typescript example
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          install: false
+          cache: true
+          env: false
+      - run: mise install task node
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: TypeScript example
+        run: task example:typescript
+
   publish:
     name: publish (dry-run)
     runs-on: ubuntu-24.04
