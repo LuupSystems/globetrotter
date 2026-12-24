@@ -92,11 +92,11 @@
         },
         "strict": {
           "type": "boolean",
-          "description": "Turn the warnings of generation, such as a missing translation, into errors. Lint findings and the empty-languages, empty-inputs, and empty-outputs diagnostics follow only the --strict flag."
+          "description": "Whether a problem while generating, such as a missing translation, is an error instead of a warning. Defaults to true. Lint follows only the --strict flag."
         },
         "check_templates": {
           "type": "boolean",
-          "description": "Validate that every template renders successfully."
+          "description": "Validate that every template compiles while generating. Defaults to true."
         },
         "dry_run": {
           "type": "boolean",

@@ -38,7 +38,8 @@ The template checks use the configured `engine` (or `--engine`) and are never ru
 one: without an engine, or with one that has no template analysis yet, they are skipped and a note
 says so. Handlebars is the only engine with template analysis today.
 
-Findings are warnings, or errors with `--strict`. The config's `strict` applies to generation only.
+Most findings are warnings, and `--strict` turns them into errors. The config's `strict` applies to
+generation only.
 
 ## Findings
 
