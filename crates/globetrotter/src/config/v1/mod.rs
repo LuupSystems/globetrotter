@@ -817,7 +817,7 @@ impl Binding {
         }
     }
 
-    /// Sets the package or namespace, which Go files need.
+    /// Sets the package or namespace, which the files of some languages need.
     #[must_use]
     pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
         self.namespace = Some(namespace.into());

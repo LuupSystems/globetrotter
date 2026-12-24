@@ -86,7 +86,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { example: csharp, tools: dotnet }
           - { example: golang, tools: go }
+          - { example: java, tools: java maven }
+          - { example: kotlin, tools: java gradle }
           - { example: python, tools: uv }
           - { example: typescript, tools: node }
     steps:

@@ -43,7 +43,8 @@ Not for:
 
 - **Rendering text:** the application renders each template with the engine it already uses, such
   as Handlebars.
-- **Bindings for every language:** there are generators for TypeScript, Rust, Go, Python and Typst.
+- **Bindings for every language:** there are generators for TypeScript, Rust, Go, Python, Java, Kotlin,
+  C# and Typst.
 
 ## Install
 
