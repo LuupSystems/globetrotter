@@ -1,6 +1,10 @@
 //! Concurrent diagnostic rendering backed by a shared source-file registry.
 
-use codespan_reporting::{diagnostic::Diagnostic, files, term};
+use codespan_reporting::{
+    diagnostic::Diagnostic,
+    files,
+    term::{self, termcolor::WriteColor},
+};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
@@ -13,6 +17,7 @@ use tokio::sync::{Mutex, RwLock};
 #[derive(Clone)]
 pub struct Printer {
     writer: Arc<Mutex<term::StylesWriter<'static, term::termcolor::StandardStream>>>,
+    use_color: bool,
     diagnostic_config: term::Config,
     files: Arc<RwLock<SourceFiles>>,
 }
@@ -36,10 +41,12 @@ impl Printer {
     #[must_use]
     pub fn new(color_choice: term::termcolor::ColorChoice) -> Self {
         let writer = term::termcolor::StandardStream::stderr(color_choice);
+        let use_color = writer.supports_color();
         let writer = term::StylesWriter::new(writer, &DEFAULT_STYLES);
         let diagnostic_config = term::Config::default();
         Self {
             writer: Arc::new(Mutex::new(writer)),
+            use_color,
             diagnostic_config,
             files: Arc::new(RwLock::new(SourceFiles::default())),
         }
@@ -78,14 +85,20 @@ impl Printer {
         Ok(self.files.read().await.files.get(file_id)?.name().clone())
     }
 
-    /// Renders a diagnostic to an ANSI-colored string for printing above a
-    /// progress bar (where the normal streaming writer cannot be used directly).
+    /// Renders a diagnostic to a string for printing above a progress bar, where
+    /// the normal streaming writer cannot be used directly.
+    ///
+    /// It has ANSI colors if the printer uses colors.
     ///
     /// # Errors
     ///
     /// Returns an error if the diagnostic cannot be formatted.
     pub async fn render(&self, diagnostic: &Diagnostic<usize>) -> Result<String, files::Error> {
-        let mut buffer = term::termcolor::Buffer::ansi();
+        let mut buffer = if self.use_color {
+            term::termcolor::Buffer::ansi()
+        } else {
+            term::termcolor::Buffer::no_color()
+        };
         {
             let mut styled = term::StylesWriter::new(&mut buffer, &DEFAULT_STYLES);
             term::emit_to_write_style(

@@ -59,3 +59,56 @@ fn json_events_are_objects_without_colors() -> eyre::Result<()> {
     );
     Ok(())
 }
+
+/// Progress, logs, diagnostics and the final error follow one color choice.
+#[test_util::test]
+fn all_output_follows_the_color_choice() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    std::fs::write(
+        directory.path().join("globetrotter.yaml"),
+        indoc::indoc! {"
+            version: 1
+            config:
+              languages: [en]
+              inputs: [catalog.toml]
+              outputs: { json: out/en.json }
+        "},
+    )?;
+    let run = |catalog: &str, arguments: &[&str]| -> eyre::Result<Output> {
+        std::fs::write(directory.path().join("catalog.toml"), catalog)?;
+        Ok(Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+            .current_dir(directory.path())
+            .env_remove("CLICOLOR_FORCE")
+            .args(["--log", "debug"])
+            .args(arguments)
+            .output()?)
+    };
+    let is_colored = |output: &[u8], text: &str| -> eyre::Result<bool> {
+        let output = std::str::from_utf8(output)?;
+        let line = output
+            .lines()
+            .find(|line| line.contains(text))
+            .ok_or_else(|| eyre::eyre!("no `{text}` in {output}"))?;
+        Ok(line.contains('\x1b'))
+    };
+
+    // The output is piped, so only an explicit choice turns colors on.
+    for (arguments, want) in [
+        (&["--color", "always"][..], true),
+        (&["--color", "never"], false),
+        (&["--color", "auto"], false),
+        (&[], false),
+    ] {
+        let success = run("greeting.en = 'Hello'", arguments)?;
+        let failure = run("greeting.en = 1", arguments)?;
+        for (output, text) in [
+            (&success.stdout, "wrote"),
+            (&success.stdout, "DEBUG"),
+            (&failure.stderr, "error"),
+            (&failure.stderr, "globetrotter failed"),
+        ] {
+            assert_eq!(is_colored(output, text)?, want, "{arguments:?}: {text}");
+        }
+    }
+    Ok(())
+}
