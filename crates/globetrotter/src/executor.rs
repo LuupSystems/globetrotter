@@ -1654,8 +1654,14 @@ mod tests {
             config: config::Config::new("demo").with_outputs(
                 config::Outputs::new()
                     .with_json([config::JsonOutputConfig::new("generated/en.json")])
-                    .with_binding(Target::Rust, "generated/translations.rs")
-                    .with_binding(Target::Typst, "generated/translations.typ"),
+                    .with_binding(config::Binding::new(
+                        Target::Rust,
+                        "generated/translations.rs",
+                    ))
+                    .with_binding(config::Binding::new(
+                        Target::Typst,
+                        "generated/translations.typ",
+                    )),
             ),
         }];
 

@@ -3,7 +3,7 @@
 use color_eyre::eyre;
 use globetrotter::{
     Language,
-    config::v1::{Config, ConfigFile, Input, JsonOutputConfig, Outputs},
+    config::v1::{Binding, Config, ConfigFile, Input, JsonOutputConfig, Outputs},
     model::TemplateEngine,
     target::Target,
 };
@@ -25,7 +25,7 @@ async fn main() -> eyre::Result<()> {
         .with_json([JsonOutputConfig::new(
             out_dir.join("translations_{{language}}.json"),
         )])
-        .with_binding(Target::Rust, out_dir.join("translations.rs"));
+        .with_binding(Binding::new(Target::Rust, out_dir.join("translations.rs")));
 
     let config = Config::new("translations")
         .with_strict(true)

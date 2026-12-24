@@ -9,6 +9,8 @@ dev = ["mypy>=1"]
 
 [tool.uv]
 package = false
+# Skips releases that are too new to be trusted.
+exclude-newer = "7 days"
 
 [tool.mypy]
 strict = true

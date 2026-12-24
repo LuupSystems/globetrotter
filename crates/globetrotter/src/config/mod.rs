@@ -379,19 +379,17 @@ mod tests {
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(outputs.json.len(), 2);
-        let go = Binding {
-            target: Target::Golang,
-            path: "./out/translations.go".into(),
-            namespace: Some("main".to_string()),
-        };
-        let paths = Outputs::new()
-            .with_binding(Target::Rust, "./out/translations.rs")
-            .with_binding(Target::Typescript, "./out/a.ts")
-            .with_binding(Target::Typescript, "./out/b.ts")
-            .with_binding(Target::Typescript, "./out/c.ts")
-            .with_binding(Target::Typst, "./out/a.typ")
-            .with_binding(Target::Typst, "./out/b.typ");
-        sim_assert_eq!(have: outputs.bindings, want: [paths.bindings, vec![go]].concat());
+        let expected = Outputs::new()
+            .with_binding(Binding::new(Target::Rust, "./out/translations.rs"))
+            .with_binding(Binding::new(Target::Typescript, "./out/a.ts"))
+            .with_binding(Binding::new(Target::Typescript, "./out/b.ts"))
+            .with_binding(Binding::new(Target::Typescript, "./out/c.ts"))
+            .with_binding(Binding::new(Target::Typst, "./out/a.typ"))
+            .with_binding(Binding::new(Target::Typst, "./out/b.typ"))
+            .with_binding(
+                Binding::new(Target::Golang, "./out/translations.go").with_namespace("main"),
+            );
+        sim_assert_eq!(have: outputs.bindings, want: expected.bindings);
         Ok(())
     }
 

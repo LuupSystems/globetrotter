@@ -807,6 +807,24 @@ pub struct Binding {
     pub namespace: Option<String>,
 }
 
+impl Binding {
+    /// Creates a binding for `target` at the given path.
+    pub fn new(target: Target, path: impl Into<PathBuf>) -> Self {
+        Self {
+            target,
+            path: path.into(),
+            namespace: None,
+        }
+    }
+
+    /// Sets the package or namespace, which Go files need.
+    #[must_use]
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
+        self.namespace = Some(namespace.into());
+        self
+    }
+}
+
 /// The set of outputs to generate for a single configuration.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash)]
 pub struct Outputs {
@@ -830,14 +848,10 @@ impl Outputs {
         self
     }
 
-    /// Adds a file with bindings for `target`.
+    /// Adds a file with bindings.
     #[must_use]
-    pub fn with_binding(mut self, target: Target, path: impl Into<PathBuf>) -> Self {
-        self.bindings.push(Binding {
-            target,
-            path: path.into(),
-            namespace: None,
-        });
+    pub fn with_binding(mut self, binding: Binding) -> Self {
+        self.bindings.push(binding);
         self
     }
 

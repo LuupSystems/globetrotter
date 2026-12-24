@@ -164,7 +164,7 @@ fn scan_text(path: &Path, content: &str) -> References {
         .into_iter()
         .flat_map(|target| {
             content
-                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
                 .map(move |name| GeneratedName {
                     target,
                     name: name.to_owned(),

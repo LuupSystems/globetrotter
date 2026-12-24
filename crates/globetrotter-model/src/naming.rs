@@ -210,6 +210,7 @@ impl Naming {
         let is_allowed = |character: char| character.is_ascii_alphanumeric() || character == '_';
         if namespace.chars().all(is_allowed)
             && namespace.starts_with(|first: char| !first.is_ascii_digit())
+            && namespace != "_"
             && !self.keywords.contains(&namespace)
         {
             Ok(())
@@ -333,7 +334,7 @@ mod tests {
     #[test_util::test]
     fn checks_the_namespace() {
         assert_eq!(NAMING.check_namespace("_catalog2"), Ok(()));
-        for namespace in ["", "type", "my-app", "2d", "a.b"] {
+        for namespace in ["", "_", "type", "my-app", "2d", "a.b"] {
             let invalid = Error::InvalidNamespace {
                 namespace: namespace.to_string(),
             };

@@ -438,7 +438,7 @@ fn source_fixtures_keep_runtime_references_and_exclude_comments() {
     }
 }
 
-/// A call of a generated function counts however it is written, but only for the
+/// A call counts by the name of its function, qualified or not, and only for the
 /// bindings of its own language.
 #[test_util::test]
 fn collects_the_called_functions() {
