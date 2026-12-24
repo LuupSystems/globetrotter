@@ -80,7 +80,7 @@ impl Comparisons {
 /// The Rust type generated for one template argument.
 struct RustType {
     tokens: proc_macro2::TokenStream,
-    /// Whether the type borrows from the deserialized input and therefore
+    /// Whether the type borrows its value from the caller and therefore
     /// needs the enum's lifetime parameter.
     borrows: bool,
     comparisons: Comparisons,
@@ -210,7 +210,7 @@ struct Variant {
     tokens: proc_macro2::TokenStream,
     /// The `key` method's match arm for this variant.
     key_arm: proc_macro2::TokenStream,
-    /// Whether any field borrows from the deserialized input.
+    /// Whether any field borrows its value from the caller.
     borrows: bool,
     /// The comparison traits every field implements.
     comparisons: Comparisons,
@@ -355,9 +355,11 @@ pub fn generate_translation_enum(translations: &model::Translations) -> Result<S
     let partial_ord = comparisons.partial_ord.then(|| quote! { PartialOrd, });
     let ord = comparisons.ord.then(|| quote! { Ord, });
 
+    // The enum serializes as the arguments alone, the data for a template engine.
+    // It has no `Deserialize`, because they do not name the key they belong to.
     let out = quote! {
         #[derive(
-            Debug, Clone, PartialEq, #eq #partial_ord #ord ::serde::Serialize, ::serde::Deserialize,
+            Debug, Clone, PartialEq, #eq #partial_ord #ord ::serde::Serialize,
         )]
         #[serde(untagged)]
         pub enum Translation #generics {
@@ -536,7 +538,7 @@ mod tests {
         println!("{have}");
 
         let want = indoc::indoc! {r#"
-            #[derive(Debug, Clone, PartialEq, Eq, ::serde::Serialize, ::serde::Deserialize)]
+            #[derive(Debug, Clone, PartialEq, Eq, ::serde::Serialize)]
             #[serde(untagged)]
             pub enum Translation<'a> {
                 TestOne {},
@@ -600,7 +602,7 @@ mod tests {
         println!("{have}");
 
         let want = indoc::indoc! {r#"
-            #[derive(Debug, Clone, PartialEq, PartialOrd, ::serde::Serialize, ::serde::Deserialize)]
+            #[derive(Debug, Clone, PartialEq, PartialOrd, ::serde::Serialize)]
             #[serde(untagged)]
             pub enum Translation {
                 CartTotal {
@@ -669,16 +671,7 @@ mod tests {
         println!("{have}");
 
         let want = indoc::indoc! {r#"
-            #[derive(
-                Debug,
-                Clone,
-                PartialEq,
-                Eq,
-                PartialOrd,
-                Ord,
-                ::serde::Serialize,
-                ::serde::Deserialize,
-            )]
+            #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, ::serde::Serialize)]
             #[serde(untagged)]
             pub enum Translation {
                 TestOne {},

@@ -14,7 +14,7 @@ use globetrotter_model::{Language, TemplateEngine, Translations, json};
 ///
 /// Returns [`Error::MissingKey`] when `strict` is set and a key has no translation in one of
 /// `languages`.
-/// Without `strict`, a missing translation becomes the same placeholder literal as in the
+/// Without `strict`, a missing translation becomes the same placeholder text as in the
 /// JSON output.
 pub fn generate_module(
     translations: &Translations,

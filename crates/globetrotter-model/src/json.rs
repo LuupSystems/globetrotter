@@ -60,8 +60,9 @@ impl crate::Translations {
     /// Builds the JSON representation for one language.
     ///
     /// When `strict` is `false`, a missing value is replaced with a descriptive
-    /// placeholder string. When `strict` is `true`, it returns
-    /// [`Error::MissingKey`] instead.
+    /// placeholder string, which is a template for a key with arguments like its
+    /// other texts.
+    /// When `strict` is `true`, it returns [`Error::MissingKey`] instead.
     ///
     /// # Errors
     ///
@@ -76,26 +77,24 @@ impl crate::Translations {
         let translations = self
             .0
             .iter()
-            .map(
-                |(key, translation)| match translation.language.get(&language) {
-                    Some(t) => {
-                        let value = if translation.is_template() {
-                            Translation::Template(t.as_ref().clone())
-                        } else {
-                            Translation::Literal(t.as_ref().clone())
-                        };
-                        Ok((key.clone().into_inner(), value))
+            .map(|(key, translation)| {
+                let text = match translation.language.get(&language) {
+                    Some(text) => text.as_ref().clone(),
+                    None if strict => {
+                        return Err(Error::MissingKey {
+                            key: key.clone(),
+                            language,
+                        });
                     }
-                    None if strict => Err(Error::MissingKey {
-                        key: key.clone(),
-                        language,
-                    }),
-                    None => Ok((
-                        key.clone().into_inner(),
-                        Translation::Literal(format!("missing translation {key} for {language:?}")),
-                    )),
-                },
-            )
+                    None => format!("missing translation {key} for {language:?}"),
+                };
+                let value = if translation.is_template() {
+                    Translation::Template(text)
+                } else {
+                    Translation::Literal(text)
+                };
+                Ok((key.clone().into_inner(), value))
+            })
             .collect::<Result<IndexMap<_, _>, _>>()?;
         Ok(Translations {
             version: Version::V1,
@@ -108,7 +107,9 @@ impl crate::Translations {
 
 #[cfg(test)]
 mod tests {
-    use super::Version;
+    use super::{Translation, Version};
+    use crate::{Language, Translations};
+    use color_eyre::eyre;
 
     /// The moving `latest` input alias resolves to the only supported schema
     /// while serialization remains pinned to its stable version number.
@@ -116,6 +117,27 @@ mod tests {
     fn latest_alias_resolves_to_v1() -> serde_json::Result<()> {
         assert_eq!(serde_json::from_str::<Version>(r#""latest""#)?, Version::V1);
         assert_eq!(serde_json::to_string(&Version::V1)?, r#""1""#);
+        Ok(())
+    }
+
+    /// An application treats every language of a key the same way, so a placeholder
+    /// has the kind of the texts that it stands in for.
+    #[test_util::test]
+    fn placeholders_have_the_kind_of_their_key() -> eyre::Result<()> {
+        let catalog = indoc::indoc! {r#"
+            greeting = { en = "Hello {{name}}", arguments = { name = "string" } }
+            title = { en = "Inbox" }
+        "#};
+        let catalog = Translations::from_str(catalog, 0, false, &mut vec![])?;
+        let json = catalog.translations_json(Language::De, None, false)?;
+        assert!(matches!(
+            json.translations.get("greeting"),
+            Some(Translation::Template(text)) if text == "missing translation greeting for De"
+        ));
+        assert!(matches!(
+            json.translations.get("title"),
+            Some(Translation::Literal(text)) if text == "missing translation title for De"
+        ));
         Ok(())
     }
 }
