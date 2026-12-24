@@ -1,5 +1,7 @@
 //! Typed-language output generation selected by Cargo features.
 
+#[cfg(feature = "typst")]
+use crate::config::settings::Settings;
 #[cfg(any(
     feature = "rust",
     feature = "typescript",
@@ -9,7 +11,10 @@
 ))]
 use crate::config::v1::{self as config};
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
-use crate::{config::settings::Settings, error::IoError, executor, model, progress::print_line};
+use crate::{
+    executor::{self, Output},
+    model,
+};
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
 use std::path::PathBuf;
 #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
@@ -54,10 +59,6 @@ impl Target {
 #[cfg(feature = "typst")]
 #[derive(thiserror::Error, Debug)]
 pub enum TypstOutputError {
-    /// Writing the generated code to disk failed.
-    #[error(transparent)]
-    Io(#[from] IoError),
-
     /// Building the Typst module failed, such as on a missing strict translation.
     #[error(transparent)]
     Codegen(#[from] globetrotter_typst::Error),
@@ -71,10 +72,6 @@ pub enum TypstOutputError {
 #[cfg(feature = "rust")]
 #[derive(thiserror::Error, Debug)]
 pub enum RustOutputError {
-    /// Writing the generated code to disk failed.
-    #[error(transparent)]
-    Io(#[from] IoError),
-
     /// Generating the Rust code failed.
     #[error(transparent)]
     Codegen(#[from] globetrotter_rust::Error),
@@ -88,10 +85,6 @@ pub enum RustOutputError {
 #[cfg(feature = "typescript")]
 #[derive(thiserror::Error, Debug)]
 pub enum TypescriptOutputError {
-    /// Writing the generated code to disk failed.
-    #[error(transparent)]
-    Io(#[from] IoError),
-
     /// Generating the TypeScript code failed.
     #[error(transparent)]
     Codegen(#[from] globetrotter_typescript::Error),
@@ -102,29 +95,27 @@ pub enum TypescriptOutputError {
 }
 
 impl crate::executor::Executor {
-    /// Writes one generated file to every configured path of a target.
+    /// Combines a target's generated code with every path configured for it.
     #[cfg(any(feature = "rust", feature = "typescript", feature = "typst"))]
-    async fn write_target_outputs<F>(
+    fn target_output<'a, F>(
         &self,
         config_file: &config::ConfigFile<F>,
         target: Target,
-        output_paths: impl IntoIterator<Item = &PathBuf>,
-        code: &str,
-        settings: &Settings,
-    ) -> Result<(), IoError> {
-        let config = &config_file.config;
-        for output_path in output_paths {
-            let output_path =
-                executor::resolve_path(config_file.config_dir.as_deref(), output_path);
-            let outcome = self
-                .write_output(&output_path, code.as_bytes(), settings)
-                .await?;
-            print_line(format_args!(
-                "{} {outcome}",
-                self.logger.target_log_prefix(&config.name, target)
-            ))?;
+        paths: impl IntoIterator<Item = &'a PathBuf>,
+        code: String,
+    ) -> Output {
+        Output {
+            name: target.to_string().to_lowercase(),
+            log_prefix: self
+                .logger
+                .target_log_prefix(&config_file.config.name, target),
+            paths: paths
+                .into_iter()
+                .map(|path| executor::resolve_path(config_file.config_dir.as_deref(), path))
+                .collect(),
+            contents: code.into_bytes(),
+            size: None,
         }
-        Ok(())
     }
 
     /// Warns when Go output is configured, since nothing generates it yet.
@@ -165,25 +156,21 @@ impl crate::executor::Executor {
         config_file: &config::ConfigFile<F>,
         translations: &Arc<model::Translations>,
         settings: &Settings,
-    ) -> Result<(), TypstOutputError> {
+        languages: &[model::Language],
+    ) -> Result<Vec<Output>, TypstOutputError> {
         let Some(typst_config) = &config_file.config.outputs.typst else {
-            return Ok(());
+            return Ok(vec![]);
         };
         if typst_config.is_empty() {
-            return Ok(());
+            return Ok(vec![]);
         }
 
-        // Generate once, then write the same module to every configured path.
+        // Generate once, for every configured path.
         let engine = settings
             .template_engine
             .as_ref()
             .map(|engine| engine.as_ref().clone());
-        let languages = config_file
-            .config
-            .languages
-            .iter()
-            .map(|language| *language.as_ref())
-            .collect::<Vec<_>>();
+        let languages = languages.to_vec();
         let strict = settings.strict;
         let code = tokio::task::spawn_blocking({
             let translations = Arc::clone(translations);
@@ -197,15 +184,12 @@ impl crate::executor::Executor {
             }
         })
         .await??;
-        self.write_target_outputs(
+        Ok(vec![self.target_output(
             config_file,
             Target::Typst,
             &typst_config.output_paths,
-            &code,
-            settings,
-        )
-        .await?;
-        Ok(())
+            code,
+        )])
     }
 
     #[cfg(feature = "rust")]
@@ -213,30 +197,26 @@ impl crate::executor::Executor {
         &self,
         config_file: &config::ConfigFile<F>,
         translations: &Arc<model::Translations>,
-        settings: &Settings,
-    ) -> Result<(), RustOutputError> {
+    ) -> Result<Vec<Output>, RustOutputError> {
         let Some(rust_config) = &config_file.config.outputs.rust else {
-            return Ok(());
+            return Ok(vec![]);
         };
         if rust_config.is_empty() {
-            return Ok(());
+            return Ok(vec![]);
         }
 
-        // Generate once, then write the same code to every configured path.
+        // Generate once, for every configured path.
         let code = tokio::task::spawn_blocking({
             let translations = Arc::clone(translations);
             move || globetrotter_rust::generate_translation_enum(&translations)
         })
         .await??;
-        self.write_target_outputs(
+        Ok(vec![self.target_output(
             config_file,
             Target::Rust,
             &rust_config.output_paths,
-            &code,
-            settings,
-        )
-        .await?;
-        Ok(())
+            code,
+        )])
     }
 
     #[cfg(feature = "typescript")]
@@ -244,32 +224,30 @@ impl crate::executor::Executor {
         &self,
         config_file: &config::ConfigFile<F>,
         translations: &Arc<model::Translations>,
-        settings: &Settings,
-    ) -> Result<(), TypescriptOutputError> {
+    ) -> Result<Vec<Output>, TypescriptOutputError> {
         let Some(typescript_config) = &config_file.config.outputs.typescript else {
-            return Ok(());
+            return Ok(vec![]);
         };
         if typescript_config.is_empty() {
-            return Ok(());
+            return Ok(vec![]);
         }
 
-        // Generate once, then write the same code to every configured path.
+        // Generate once, for every configured path.
         let code = tokio::task::spawn_blocking({
             let translations = Arc::clone(translations);
             move || globetrotter_typescript::generate_translations_type_export(&translations)
         })
         .await??;
-        self.write_target_outputs(
-            config_file,
-            Target::Typescript,
-            typescript_config
-                .interface_type
-                .iter()
-                .map(|interface| &interface.path),
-            &code,
-            settings,
-        )
-        .await?;
-        Ok(())
+        Ok(vec![
+            self.target_output(
+                config_file,
+                Target::Typescript,
+                typescript_config
+                    .interface_type
+                    .iter()
+                    .map(|interface| &interface.path),
+                code,
+            ),
+        ])
     }
 }

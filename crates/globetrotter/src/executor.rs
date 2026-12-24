@@ -3,6 +3,7 @@
 //! Each config follows a staged pipeline: resolve and parse source files, stop
 //! on file-local errors, merge catalogs while reporting cross-file conflicts,
 //! validate the complete catalog, and only then generate outputs.
+//! Files are written once the outputs of every config are generated.
 
 use crate::{
     config::{
@@ -11,7 +12,7 @@ use crate::{
     },
     error::{Error, FailedWithErrors, IoError, OutputError, Tally},
     model,
-    progress::{Logger, display_path},
+    progress::{Logger, display_path, print_line},
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label, Severity};
 use futures::future::{Future, TryFutureExt};
@@ -23,7 +24,7 @@ use globetrotter_model::{
 };
 use itertools::Itertools;
 use normalize_path::NormalizePath;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -113,6 +114,19 @@ pub(crate) async fn write_to_file(path: &Path, data: impl AsRef<[u8]>) -> Result
     let mut writer = tokio::io::BufWriter::new(output_file);
     writer.write_all(data.as_ref()).await.map_err(err)?;
     writer.flush().await.map_err(err)
+}
+
+/// Returns the file that writing to `path` creates or replaces.
+///
+/// Two spellings of one file, such as a relative path or one through a symlinked
+/// directory, give the same path even if the file does not exist yet.
+fn destination(path: &Path) -> std::io::Result<PathBuf> {
+    let path = std::path::absolute(path)?;
+    let resolved = path.ancestors().find_map(|existing| {
+        let rest = path.strip_prefix(existing).ok()?;
+        Some(existing.canonicalize().ok()?.join(rest))
+    });
+    Ok(resolved.unwrap_or(path))
 }
 
 pub(crate) fn resolve_path(base_dir: Option<&Path>, path: &Path) -> PathBuf {
@@ -242,7 +256,28 @@ pub(crate) fn resolve_input_paths(
     paths
 }
 
-type OutputFuture<'a> = Pin<Box<dyn Future<Output = Result<(), OutputError>> + 'a>>;
+type OutputFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<Output>, OutputError>> + 'a>>;
+
+/// One generated output that has not been written yet.
+pub(crate) struct Output {
+    /// The language or target, such as `en` or `rust`.
+    pub name: String,
+    /// The aligned start of the output's progress lines.
+    pub log_prefix: String,
+    /// Every file the output is written to.
+    pub paths: Vec<PathBuf>,
+    /// The contents of each file.
+    pub contents: Vec<u8>,
+    /// The size of the contents, if progress lines show it.
+    pub size: Option<String>,
+}
+
+/// Everything one config generates.
+struct GeneratedConfig {
+    config_file: Arc<config::ConfigFile<FileId>>,
+    settings: Settings,
+    outputs: Vec<Output>,
+}
 
 /// A translation file selected by an input and registered for diagnostics.
 struct SourceFile {
@@ -433,8 +468,8 @@ fn limit_keys(max_keys: Option<usize>, translations: &mut model::Translations) {
 
 /// Drives the staged translation pipeline for a set of configs.
 ///
-/// Configs may execute concurrently. Within one config, source diagnostics and
-/// catalog validation must succeed before any output future is polled.
+/// Within one config, source diagnostics and catalog validation must succeed
+/// before any output future is polled.
 pub struct Executor {
     /// The caller's settings overrides, applied over each config's own
     /// settings by [`Settings::resolve`].
@@ -442,6 +477,8 @@ pub struct Executor {
     /// Base directory used to render output paths relative for display.
     pub global_base_dir_for_display: Option<PathBuf>,
     /// Handlebars engine used to template output paths.
+    ///
+    /// [`Self::new`] makes it strict, so an unknown placeholder is an error.
     pub handlebars: handlebars::Handlebars<'static>,
     /// Renders diagnostics produced during execution.
     pub diagnostic_printer: crate::diagnostics::Printer,
@@ -467,10 +504,12 @@ impl Executor {
         diagnostic_printer: crate::diagnostics::Printer,
     ) -> Self {
         let logger = Logger::new(configs);
+        let mut handlebars = handlebars::Handlebars::default();
+        handlebars.set_strict_mode(true);
         Self {
             overrides: SettingsLayer::default(),
             global_base_dir_for_display: None,
-            handlebars: handlebars::Handlebars::default(),
+            handlebars,
             diagnostic_printer,
             logger,
             max_keys: None,
@@ -495,25 +534,43 @@ impl Executor {
         Ok(tally)
     }
 
-    /// Writes one generated file, or only announces it during a dry run.
-    ///
-    /// Returns the outcome to log after a config's aligned prefix.
-    pub(crate) async fn write_output(
+    /// Names a config and the file it comes from.
+    async fn config_owner(
         &self,
-        path: &Path,
-        contents: &[u8],
-        settings: &Settings,
-    ) -> Result<String, IoError> {
-        let display_path = display_path(
-            self.global_base_dir_for_display.as_deref(),
-            path,
-            settings.print_absolute_paths,
-        );
-        if settings.dry_run {
-            return Ok(self.logger.dry_run_would_write(&display_path).to_string());
+        config_file: &config::ConfigFile<FileId>,
+    ) -> Result<String, Error> {
+        let name = config_file.config.name.as_ref();
+        Ok(match config_file.file_id {
+            Some(file_id) => {
+                let source_name = self.diagnostic_printer.source_name(file_id).await?;
+                format!("{name} ({source_name})")
+            }
+            None => name.clone(),
+        })
+    }
+
+    /// Writes one output to all its files, or only announces them during a dry
+    /// run.
+    async fn write_output(&self, output: &Output, settings: &Settings) -> Result<(), IoError> {
+        for path in &output.paths {
+            let display_path = display_path(
+                self.global_base_dir_for_display.as_deref(),
+                path,
+                settings.print_absolute_paths,
+            );
+            let mut line = if settings.dry_run {
+                let outcome = self.logger.dry_run_would_write(&display_path);
+                format!("{} {outcome}", output.log_prefix)
+            } else {
+                write_to_file(path, &output.contents).await?;
+                format!("{} wrote {}", output.log_prefix, display_path.display())
+            };
+            if let Some(size) = &output.size {
+                line = format!("{line} {size}");
+            }
+            print_line(line)?;
         }
-        write_to_file(path, contents).await?;
-        Ok(format!("wrote {}", display_path.display()))
+        Ok(())
     }
 
     /// Reads one translation file and registers it for diagnostics.
@@ -671,18 +728,13 @@ impl Executor {
         Ok((translations, tally))
     }
 
-    /// Executes one configuration and generates all configured outputs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if resolving or reading input files, parsing or
-    /// validating translations, emitting diagnostics, or generating any
-    /// outputs fails.
-    pub async fn execute_config(
+    /// Generates all outputs of one configuration without writing them.
+    async fn generate_config(
         &self,
-        config_file: Arc<config::ConfigFile<FileId>>,
-    ) -> Result<(), Error> {
+        config_file: config::ConfigFile<FileId>,
+    ) -> Result<GeneratedConfig, Error> {
         tracing::debug!(name = config_file.config.name.as_ref(), "executing");
+        let config_file = Arc::new(config_file);
 
         // Resolve settings, then load every input file, stopping on
         // file-local errors before catalogs are merged.
@@ -717,30 +769,39 @@ impl Executor {
             }
         });
 
+        // A language listed twice is still one output.
+        let languages: Vec<model::Language> = config_file
+            .config
+            .languages
+            .iter()
+            .map(|language| *language.as_ref())
+            .unique()
+            .collect();
+
         // Assemble target futures while validation runs in the worker pool.
         let output_futures: Vec<OutputFuture<'_>> = vec![
             Box::pin(
-                self.generate_json_outputs(&config_file, &translations, &settings)
+                self.generate_json_outputs(&config_file, &translations, &settings, &languages)
                     .map_err(OutputError::from),
             ),
             #[cfg(feature = "typescript")]
             Box::pin(
-                self.generate_typescript_outputs(&config_file, &translations, &settings)
+                self.generate_typescript_outputs(&config_file, &translations)
                     .map_err(OutputError::from),
             ),
             #[cfg(feature = "typst")]
             Box::pin(
-                self.generate_typst_outputs(&config_file, &translations, &settings)
+                self.generate_typst_outputs(&config_file, &translations, &settings, &languages)
                     .map_err(OutputError::from),
             ),
             #[cfg(feature = "rust")]
             Box::pin(
-                self.generate_rust_outputs(&config_file, &translations, &settings)
+                self.generate_rust_outputs(&config_file, &translations)
                     .map_err(OutputError::from),
             ),
         ];
 
-        // Emit validation diagnostics before allowing any output side effects.
+        // Emit validation diagnostics before generating anything.
         let tally = self.emit_all(&validate_translations.await?).await?;
         tally.fail_on_errors()?;
 
@@ -751,35 +812,67 @@ impl Executor {
         Self::warn_missing_python_generator(&config_file.config);
 
         // Generate independent outputs concurrently once validation succeeds.
-        futures::future::join_all(output_futures)
-            .await
-            .into_iter()
-            .collect::<Result<(), _>>()?;
+        let outputs = futures::future::try_join_all(output_futures).await?;
 
-        Ok(())
+        Ok(GeneratedConfig {
+            config_file,
+            settings,
+            outputs: outputs.into_iter().flatten().collect(),
+        })
     }
 
-    /// Executes every configuration and generates its outputs.
+    /// Executes every configuration and writes its outputs.
+    ///
+    /// Nothing is written unless every output of every configuration was
+    /// generated and each has a file of its own.
     ///
     /// # Errors
     ///
     /// Returns an error if reading translation files, validating configurations,
-    /// emitting diagnostics, or generating any of the configured outputs fails.
+    /// emitting diagnostics, or generating any of the configured outputs fails,
+    /// if two outputs have the same file, or if writing one fails.
     pub async fn execute(self, configs: config::Configs<FileId>) -> Result<Self, Error> {
         tracing::trace!(num_configs = configs.len(), "executing");
 
-        stream::iter(configs)
-            .map(|config_file| async move { Ok(Arc::new(config_file)) })
-            .buffer_unordered(8)
-            .try_for_each(|config| async { self.execute_config(config).await })
-            .await?;
+        let mut generated = Vec::with_capacity(configs.len());
+        for config_file in configs {
+            generated.push(self.generate_config(config_file).await?);
+        }
+
+        // Of two outputs with the same file, only one would survive.
+        let mut writers = HashMap::new();
+        for config in &generated {
+            for output in &config.outputs {
+                for path in &output.paths {
+                    let destination =
+                        destination(path).map_err(|source| IoError::new(path, source))?;
+                    if let Some((other_config, other)) =
+                        writers.insert(destination, (config, output))
+                    {
+                        let first = self.config_owner(&other_config.config_file).await?;
+                        let second = self.config_owner(&config.config_file).await?;
+                        return Err(Error::SharedOutputFile {
+                            path: path.clone(),
+                            first: format!("`{}` of {first}", other.name),
+                            second: format!("`{}` of {second}", output.name),
+                        });
+                    }
+                }
+            }
+        }
+
+        for config in &generated {
+            for output in &config.outputs {
+                self.write_output(output, &config.settings).await?;
+            }
+        }
 
         Ok(self)
     }
 
     /// Lints one configuration's translation files and emits diagnostics.
     ///
-    /// Unlike [`Self::execute_config`], no outputs are generated, and every
+    /// Unlike [`Self::execute`], no outputs are generated, and every
     /// stage runs even after errors so that one run reports everything.
     /// Returns the tally of emitted diagnostics together with the linted
     /// catalog.
@@ -861,14 +954,7 @@ impl Executor {
         if undeclared.is_empty() {
             return Ok(Vec::new());
         }
-        let owner = match config_file.file_id {
-            Some(file_id) => format!(
-                "{} ({})",
-                config_file.config.name.as_ref(),
-                self.diagnostic_printer.source_name(file_id).await?
-            ),
-            None => config_file.config.name.as_ref().clone(),
-        };
+        let owner = self.config_owner(config_file).await?;
         Ok(undeclared
             .into_iter()
             .map(|name| {
@@ -917,14 +1003,7 @@ impl Executor {
             })
             .await?
             .map_err(|source| IoError::new("<usages>", source))?;
-            let owner = match config_file.file_id {
-                Some(file_id) => format!(
-                    "{} ({})",
-                    config_file.config.name.as_ref(),
-                    self.diagnostic_printer.source_name(file_id).await?
-                ),
-                None => config_file.config.name.as_ref().clone(),
-            };
+            let owner = self.config_owner(config_file).await?;
             for key in scan.unused {
                 usage_diagnostics.insert(
                     crate::dead_keys::unused_diagnostic(&key, self.lint_strict()),
@@ -1598,6 +1677,19 @@ mod tests {
             }
         }
         std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    /// A relative path and its absolute form are one file, whose directory does not
+    /// have to exist.
+    #[test_util::test]
+    fn destination_is_absolute() -> eyre::Result<()> {
+        let relative = Path::new("missing-directory").join("en.json");
+        let absolute = std::env::current_dir()?.join(&relative);
+        assert_eq!(
+            super::destination(&relative)?,
+            super::destination(&absolute)?
+        );
         Ok(())
     }
 
