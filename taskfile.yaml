@@ -21,7 +21,7 @@ tasks:
       - cargo build --all-targets {{.CLI_ARGS}}
 
   build:fc:
-    desc: "build cargo workspace for each combination of features"
+    desc: "build cargo workspace for the feature combinations of the cargo-fc matrix"
     cmds:
       - cargo fc build --all-targets {{.CLI_ARGS}}
 
@@ -238,7 +238,7 @@ tasks:
       - typst compile --root ../.. --input lang=de invoice.typ generated/invoice-de.pdf
 
   test:fc:
-    desc: "test cargo workspace for all combinations of features"
+    desc: "test cargo workspace for the feature combinations of the cargo-fc matrix"
     cmds:
       - cargo fc nextest run -P default --all-targets --no-tests warn {{.CLI_ARGS}}
 
@@ -253,7 +253,7 @@ tasks:
       - cargo lint --workspace --all-features {{.CLI_ARGS}}
 
   lint:fc:
-    desc: "lint cargo workspace for all combinations of features"
+    desc: "lint cargo workspace for the feature combinations of the cargo-fc matrix"
     cmds:
       - cargo fc lint {{.CLI_ARGS}}
 
