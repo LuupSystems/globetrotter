@@ -1,8 +1,10 @@
 //! Template analysis for linting.
 //!
-//! A lint needs to know what a template does with each name it references:
-//! whether the value reaches the output, or whether it only selects a wording.
-//! That distinction decides which names every language of a key must share.
+//! A lint needs to know what a template does with each name it references.
+//! Whether it is an argument of the key, or a field of an item that the template
+//! iterates over, decides which names have to be declared.
+//! Whether the value reaches the output, or only selects a wording, decides which
+//! names every language of a key must share.
 //!
 //! The analysis result is engine-independent; producing it is not.
 //! Each supported engine has a submodule that walks that engine's own syntax
@@ -18,25 +20,18 @@ use std::collections::BTreeSet;
 /// How a template uses the names it references.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Analysis {
+    /// Names of the key's arguments, whichever way the template uses them.
+    pub arguments: BTreeSet<String>,
     /// Names whose values reach the output: interpolated, passed to a helper,
     /// or iterated.
+    /// They include the fields of an item, which are no arguments of the key.
     /// Every language of a key must reference these.
+    /// A name that only selects a wording, such as the parameter of a conditional
+    /// block, is not one of them: a language without the distinction may leave it out.
     pub substituted: BTreeSet<String>,
-    /// Names that only select a wording, such as the parameters of a
-    /// conditional block.
-    /// A language without the distinction may leave them out.
-    pub conditions: BTreeSet<String>,
     /// Conditions whose two branches are identical and therefore have no
     /// effect, as written in the template (`{{#if my_condition}}`).
     pub dead_conditions: Vec<String>,
-}
-
-impl Analysis {
-    /// Every name the template references, whichever way it uses it.
-    #[must_use]
-    pub fn variables(&self) -> BTreeSet<String> {
-        self.substituted.union(&self.conditions).cloned().collect()
-    }
 }
 
 /// A template that its engine refuses to compile.

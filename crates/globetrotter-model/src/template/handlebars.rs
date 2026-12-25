@@ -117,16 +117,15 @@ impl Walk {
                     .iter()
                     .take_while(|segment| matches!(segment, PathSeg::Ruled(_)))
                     .count();
-                let is_outside = raw.starts_with("@root") || levels >= self.items;
                 if let Some(PathSeg::Named(first)) = segments.get(levels)
-                    && is_outside
                     && !(levels == 0 && self.locals.contains(first))
                 {
-                    let names = match role {
-                        Role::Substituted => &mut self.analysis.substituted,
-                        Role::Condition => &mut self.analysis.conditions,
-                    };
-                    names.insert(first.clone());
+                    if raw.starts_with("@root") || levels >= self.items {
+                        self.analysis.arguments.insert(first.clone());
+                    }
+                    if role == Role::Substituted {
+                        self.analysis.substituted.insert(first.clone());
+                    }
                 }
             }
             Parameter::Subexpression(subexpression) => {
@@ -233,16 +232,15 @@ mod tests {
     #[test_util::test]
     fn conditions_are_kept_apart_from_substitutions() -> eyre::Result<()> {
         let analysis = handlebars("{{#if my_condition}}one{{else}}other{{/if}} {{name}}")?;
-        sim_assert_eq!(have: analysis.conditions, want: names(&["my_condition"]));
         sim_assert_eq!(have: analysis.substituted, want: names(&["name"]));
-        sim_assert_eq!(have: analysis.variables(), want: names(&["my_condition", "name"]));
+        sim_assert_eq!(have: analysis.arguments, want: names(&["my_condition", "name"]));
 
         let analysis = handlebars(r#"{{#unless (eq status "open")}}closed{{/unless}}"#)?;
-        sim_assert_eq!(have: analysis.conditions, want: names(&["status"]));
+        sim_assert_eq!(have: analysis.arguments, want: names(&["status"]));
         assert!(analysis.substituted.is_empty());
 
         let analysis = handlebars("{{#if name}}Hi {{name}}{{/if}}")?;
-        sim_assert_eq!(have: analysis.conditions, want: names(&["name"]));
+        sim_assert_eq!(have: analysis.arguments, want: names(&["name"]));
         sim_assert_eq!(have: analysis.substituted, want: names(&["name"]));
         Ok(())
     }
@@ -253,8 +251,11 @@ mod tests {
     fn iteration_is_substitution() -> eyre::Result<()> {
         let analysis =
             handlebars("{{#each items}}{{label}}{{/each}}{{#with user}}{{first}}{{/with}}")?;
-        sim_assert_eq!(have: analysis.substituted, want: names(&["items", "user"]));
-        assert!(analysis.conditions.is_empty());
+        sim_assert_eq!(
+            have: analysis.substituted,
+            want: names(&["first", "items", "label", "user"])
+        );
+        sim_assert_eq!(have: analysis.arguments, want: names(&["items", "user"]));
         Ok(())
     }
 
@@ -290,7 +291,7 @@ mod tests {
                 &["items", "name", "title"],
             ),
         ] {
-            sim_assert_eq!(have: handlebars(template)?.variables(), want: names(want), "{template}");
+            sim_assert_eq!(have: handlebars(template)?.arguments, want: names(want), "{template}");
         }
         Ok(())
     }
