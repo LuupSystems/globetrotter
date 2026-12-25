@@ -86,12 +86,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { example: cpp, tools: cmake }
           - { example: csharp, tools: dotnet }
+          - { example: dart, tools: dart }
+          - { example: elixir, tools: elixir erlang }
           - { example: golang, tools: go }
           - { example: java, tools: java maven }
           - { example: kotlin, tools: java gradle }
+          - { example: lua, packages: luarocks }
+          # The runner has PHP and Composer.
+          - { example: php }
           - { example: python, tools: uv }
+          - { example: ruby, tools: ruby }
+          - { example: swift, tools: swift }
           - { example: typescript, tools: node }
+          - { example: zig, tools: zig }
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -100,6 +109,8 @@ jobs:
           cache: true
           env: false
       - run: mise install task ${{ matrix.tools }}
+      - if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install --yes ${{ matrix.packages }}
       - uses: actions/download-artifact@v8
         with:
           name: globetrotter

@@ -1,0 +1,11 @@
+name: example
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  mustache_template: ^2.0.5
+
+dev_dependencies:
+  test: ^1.33.0

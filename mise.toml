@@ -14,11 +14,17 @@ actionlint = "latest"
 # Compiles the Typst runtime tests and example.
 "aqua:typst/typst" = "latest"
 # Run the examples.
+cmake = "latest"
+dart = "latest"
 dotnet = "latest"
+elixir = "latest"
+erlang = "latest"
 gradle = "latest"
 java = "latest"
 maven = "latest"
 node = "latest"
+ruby = "latest"
+swift = "latest"
 uv = "latest"
 
 # Documentation site (docs/, Hugo with the recto theme).

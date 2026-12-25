@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../globetrotter.schema.json
+version: 1
+config:
+  languages: [en, de, fr]
+  engine: mustache
+  # `globetrotter` can only check Handlebars templates.
+  check_templates: false
+  inputs: [./translations.toml]
+  outputs:
+    json: ./src/generated/{{language}}.json
+    zig: ./src/generated/translations.zig
+  # Lets `globetrotter lint` report potentially unused keys.
+  usages:
+    roots: [./src]

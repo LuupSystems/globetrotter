@@ -113,11 +113,19 @@ globetrotter = { path = "./crates/globetrotter/" }
 # `rayon` is on by default in the model, so every crate that wants it asks for it.
 globetrotter-model = { path = "./crates/globetrotter-model/", default-features = false }
 globetrotter-llm-judge = { path = "./crates/globetrotter-llm-judge/" }
+globetrotter-cpp = { path = "./crates/globetrotter-cpp/" }
 globetrotter-csharp = { path = "./crates/globetrotter-csharp/" }
+globetrotter-dart = { path = "./crates/globetrotter-dart/" }
+globetrotter-elixir = { path = "./crates/globetrotter-elixir/" }
 globetrotter-golang = { path = "./crates/globetrotter-golang/" }
 globetrotter-java = { path = "./crates/globetrotter-java/" }
 globetrotter-kotlin = { path = "./crates/globetrotter-kotlin/" }
+globetrotter-lua = { path = "./crates/globetrotter-lua/" }
+globetrotter-php = { path = "./crates/globetrotter-php/" }
 globetrotter-python = { path = "./crates/globetrotter-python/" }
+globetrotter-ruby = { path = "./crates/globetrotter-ruby/" }
 globetrotter-rust = { path = "./crates/globetrotter-rust/" }
+globetrotter-swift = { path = "./crates/globetrotter-swift/" }
 globetrotter-typescript = { path = "./crates/globetrotter-typescript/" }
 globetrotter-typst = { path = "./crates/globetrotter-typst/" }
+globetrotter-zig = { path = "./crates/globetrotter-zig/" }

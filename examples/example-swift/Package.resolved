@@ -1,0 +1,15 @@
+{
+  "originHash" : "5ce26bf315d1394c631093f95297e0ae060d247e18e37eda9338981303fb9ec7",
+  "pins" : [
+    {
+      "identity" : "swift-mustache",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/hummingbird-project/swift-mustache",
+      "state" : {
+        "revision" : "0b91b3127baee1d97c45a7390a49779256b4295d",
+        "version" : "2.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

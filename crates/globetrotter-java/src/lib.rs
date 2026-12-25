@@ -105,6 +105,7 @@ pub fn generate(
 
         package {package};
 
+        import java.util.Collections;
         import java.util.HashMap;
         import java.util.Map;
 
@@ -113,7 +114,12 @@ pub fn generate(
             private {class}() {{}}
 
             /** A translation key with the arguments of its template. */
-            public record Message(String key, Map<String, Object> arguments) {{}}
+            public record Message(String key, Map<String, Object> arguments) {{
+                public Message {{
+                    // `Map.copyOf` rejects null, which an argument of any type may be.
+                    arguments = Collections.unmodifiableMap(new HashMap<>(arguments));
+                }}
+            }}
         {methods}}}
         ",
         version = env!("CARGO_PKG_VERSION"),

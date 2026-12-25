@@ -323,6 +323,46 @@
         "cs": {
           "description": "Alias for `csharp`.",
           "$ref": "#/definitions/namespaceOutputs"
+        },
+        "swift": {
+          "description": "A Swift enum with one static function per key, named like its file.",
+          "$ref": "#/definitions/paths"
+        },
+        "dart": {
+          "description": "A Dart library with one function per key.",
+          "$ref": "#/definitions/paths"
+        },
+        "cpp": {
+          "description": "A C++17 header with one function per key.",
+          "$ref": "#/definitions/namespaceOutputs"
+        },
+        "zig": {
+          "description": "A Zig file with one function per key.",
+          "$ref": "#/definitions/paths"
+        },
+        "php": {
+          "description": "A PHP class with one static function per key, named like its file.",
+          "$ref": "#/definitions/namespaceOutputs"
+        },
+        "ruby": {
+          "description": "A Ruby module with one method per key.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "rb": {
+          "description": "Alias for `ruby`.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "elixir": {
+          "description": "An Elixir module with one function per key.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "ex": {
+          "description": "Alias for `elixir`.",
+          "$ref": "#/definitions/moduleOutputs"
+        },
+        "lua": {
+          "description": "A Lua module with one function per key.",
+          "$ref": "#/definitions/paths"
         }
       }
     },
@@ -405,6 +445,23 @@
         }
       }
     },
+    "moduleOutputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "module"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/paths"
+        },
+        "module": {
+          "type": "string",
+          "description": "The name of the generated module."
+        }
+      }
+    },
     "namespaceOutputs": {
       "type": "object",
       "additionalProperties": false,
@@ -418,7 +475,7 @@
         },
         "namespace": {
           "type": "string",
-          "description": "The namespace of the generated class."
+          "description": "The namespace of the generated code."
         }
       }
     },

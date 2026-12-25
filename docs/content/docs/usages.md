@@ -94,6 +94,8 @@ The scan parses each file as its language:
 - **Typst,** in markup and code;
 - **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#.**
 
+C++ sources are not scanned, so keep `usages` out of a build whose keys only C++ code uses.
+
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
 reference in code to count.

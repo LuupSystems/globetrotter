@@ -1,0 +1,10 @@
+[inbox.title]
+en = "Inbox"
+de = "Posteingang"
+fr = "Boîte de réception"
+
+[inbox.greeting]
+en = "Hello {{name}}, you have {{count}} new messages."
+de = "Hallo {{name}}, du hast {{count}} neue Nachrichten."
+fr = "Bonjour {{name}}, vous avez {{count}} nouveaux messages."
+arguments = { name = "string", count = "integer" }

@@ -99,32 +99,61 @@ def app_account_greeting(*, name: str) -> Message:
 {{< /tabs >}}
 
 To show a message, look its key up in the language's JSON and render the text with its arguments.
-The example of each language does this with a template library that is common there:
+The example of each language does this with a template library that is common there, and the one for
+Zig with a few lines of its own:
 
-| Example       | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`   | `boolean` | `any`     |
-| ------------- | -------- | -------------- | ----------------------- | ------------------- | --------- | --------- | --------- |
-| [C#][csharp]  | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`  | `bool`    | `object?` |
-| [Go][go]      | `golang` | `UserSignIn`   | `string`                | `int64`             | `float64` | `bool`    | `any`     |
-| [Java][java]  | `java`   | `userSignIn`   | `String`                | `long`              | `double`  | `boolean` | `Object`  |
-| [Kotlin][kt]  | `kotlin` | `userSignIn`   | `String`                | `Long`              | `Double`  | `Boolean` | `Any?`    |
-| [Python][py]  | `python` | `user_sign_in` | `str`                   | `int`               | `float`   | `bool`    | `object`  |
+| Example          | Output   | `user.sign-in` | `string`, `isodatetime` | `integer`, `number` | `float`    | `boolean`   | `any`            |
+| ---------------- | -------- | -------------- | ----------------------- | ------------------- | ---------- | ----------- | ---------------- |
+| [C++][cpp]       | `cpp`    | `user_sign_in` | `std::string`           | `std::int64_t`      | `double`   | `bool`      | `std::any`       |
+| [C#][csharp]     | `csharp` | `UserSignIn`   | `string`                | `long`              | `double`   | `bool`      | `object?`        |
+| [Dart][dart]     | `dart`   | `userSignIn`   | `String`                | `int`               | `double`   | `bool`      | `Object?`        |
+| [Elixir][elixir] | `elixir` | `user_sign_in` | `String.t()`            | `integer()`         | `number()` | `boolean()` | `term()`         |
+| [Go][golang]     | `golang` | `UserSignIn`   | `string`                | `int64`             | `float64`  | `bool`      | `any`            |
+| [Java][java]     | `java`   | `userSignIn`   | `String`                | `long`              | `double`   | `boolean`   | `Object`         |
+| [Kotlin][kotlin] | `kotlin` | `userSignIn`   | `String`                | `Long`              | `Double`   | `Boolean`   | `Any?`           |
+| [Lua][lua]       | `lua`    | `user_sign_in` | `string`                | `integer`           | `number`   | `boolean`   | `any`            |
+| [PHP][php]       | `php`    | `userSignIn`   | `string`                | `int`               | `float`    | `bool`      | `mixed`          |
+| [Python][python] | `python` | `user_sign_in` | `str`                   | `int`               | `float`    | `bool`      | `object`         |
+| [Ruby][ruby]     | `ruby`   | `user_sign_in` | `String`                | `Integer`           | `Float`    | `bool`      | `untyped`        |
+| [Swift][swift]   | `swift`  | `userSignIn`   | `String`                | `Int`               | `Double`   | `Bool`      | `any Sendable`   |
+| [Zig][zig]       | `zig`    | `userSignIn`   | `[]const u8`            | `i64`               | `f64`      | `bool`      | `std.json.Value` |
 
+[cpp]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-cpp
 [csharp]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-csharp
-[go]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang
+[dart]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-dart
+[elixir]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-elixir
+[golang]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-golang
 [java]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-java
-[kt]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-kotlin
-[py]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python
+[kotlin]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-kotlin
+[lua]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-lua
+[php]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-php
+[python]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-python
+[ruby]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-ruby
+[swift]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-swift
+[zig]: https://github.com/LuupSystems/globetrotter/tree/main/examples/example-zig
 
-- **Names:** a keyword gets a trailing underscore, so an argument `for` is the parameter `for_`. Keys
-  and arguments have to start with a letter and use only ASCII letters, digits, spaces and `_-.:/`,
-  and two of them that become the same name are an error.
-- **Argument order:** the parameters are sorted by name. Go and Java take them by position, Python
-  takes them by name, and C# and Kotlin accept both.
-- **Packages and namespaces:** Go, Java and Kotlin need the `package` of the file, and C# its
-  `namespace`, as in `golang: { path: ./translations/translations.go, package: translations }`.
-- **Classes:** in C#, Java and Kotlin the functions are members of a class that is named like the
-  file, such as `Translations` in `Translations.java`. Every Go file declares the type `Message`, so
-  give each one a package of its own.
+- **Names:** a keyword that cannot be a name gets a trailing underscore, so an argument `for` is the
+  parameter `for_` in Go. Keys and arguments have to start with a letter and use only ASCII letters,
+  digits, spaces and `_-.:/`, and two of them that become the same name are an error.
+- **Arguments:** C++, Go and Java take the arguments by position, sorted by name. Dart, Python, Ruby
+  and Swift take them by name, and C#, Kotlin and PHP accept both. Elixir takes one map, Lua one table
+  and Zig one struct literal; in Lua and Zig its fields keep the names of the arguments.
+- **Checks:** PHP rejects a wrong type when the call runs, but converts a value such as `"3"` for a
+  caller without `declare(strict_types=1)`. Elixir rejects it when the call runs, and its compiler
+  warns about many of them. Ruby only checks the names; the types are RBS comments. Lua checks nothing
+  by itself: the types are annotations for the
+  [Lua language server](https://luals.github.io/), and a value that is `nil` is missing from the
+  arguments.
+- **Packages, namespaces and modules:** Go, Java and Kotlin need the `package` of the file, C++, C# and
+  PHP its `namespace`, and Elixir and Ruby its `module`, as in
+  `golang: { path: ./translations/translations.go, package: translations }`.
+- **Classes:** in C#, Java, Kotlin, PHP and Swift the functions are members of a type that is named
+  like the file, such as `Translations` in `Translations.java`. In PHP the message is an instance of
+  that class, and in Elixir a tuple of the key and the arguments.
+- **Several files:** every C++, Dart and Go file declares the type `Message`, so give each C++ file a
+  namespace and each Go file a package of its own.
+- **Nested modules in Ruby:** `module: User::Translations` opens the module inside `User`, so load
+  `User` first.
 
 ## Commit or generate
 

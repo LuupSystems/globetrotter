@@ -51,6 +51,30 @@ pub enum Target {
     /// C#, abbreviated `cs`.
     #[strum(to_string = "csharp", serialize = "cs")]
     Csharp,
+    /// Swift.
+    #[strum(to_string = "swift")]
+    Swift,
+    /// Dart.
+    #[strum(to_string = "dart")]
+    Dart,
+    /// C++.
+    #[strum(to_string = "cpp")]
+    Cpp,
+    /// Zig.
+    #[strum(to_string = "zig")]
+    Zig,
+    /// PHP.
+    #[strum(to_string = "php")]
+    Php,
+    /// Ruby, abbreviated `rb`.
+    #[strum(to_string = "ruby", serialize = "rb")]
+    Ruby,
+    /// Elixir, abbreviated `ex`.
+    #[strum(to_string = "elixir", serialize = "ex")]
+    Elixir,
+    /// Lua.
+    #[strum(to_string = "lua")]
+    Lua,
 }
 
 impl Target {
@@ -64,8 +88,16 @@ impl Target {
     pub(crate) fn namespace_option(self) -> Option<&'static str> {
         match self {
             Self::Golang | Self::Java | Self::Kotlin => Some("package"),
-            Self::Csharp => Some("namespace"),
-            Self::Typescript | Self::Rust | Self::Typst | Self::Python => None,
+            Self::Csharp | Self::Cpp | Self::Php => Some("namespace"),
+            Self::Ruby | Self::Elixir => Some("module"),
+            Self::Typescript
+            | Self::Rust
+            | Self::Typst
+            | Self::Python
+            | Self::Swift
+            | Self::Dart
+            | Self::Zig
+            | Self::Lua => None,
         }
     }
 
@@ -80,6 +112,14 @@ impl Target {
             Self::Java => globetrotter_java::NAMING.function_name(key),
             Self::Kotlin => globetrotter_kotlin::NAMING.function_name(key),
             Self::Csharp => globetrotter_csharp::NAMING.function_name(key),
+            Self::Swift => globetrotter_swift::NAMING.function_name(key),
+            Self::Dart => globetrotter_dart::NAMING.function_name(key),
+            Self::Cpp => globetrotter_cpp::NAMING.function_name(key),
+            Self::Zig => globetrotter_zig::NAMING.function_name(key),
+            Self::Php => globetrotter_php::NAMING.function_name(key),
+            Self::Ruby => globetrotter_ruby::NAMING.function_name(key),
+            Self::Elixir => globetrotter_elixir::NAMING.function_name(key),
+            Self::Lua => globetrotter_lua::NAMING.function_name(key),
         }
     }
 }
@@ -125,6 +165,14 @@ impl config::Binding {
                 namespace,
                 class,
             )?),
+            Target::Swift => Ok(globetrotter_swift::generate(translations, class)?),
+            Target::Dart => Ok(globetrotter_dart::generate(translations)?),
+            Target::Cpp => Ok(globetrotter_cpp::generate(translations, namespace)?),
+            Target::Zig => Ok(globetrotter_zig::generate(translations)?),
+            Target::Php => Ok(globetrotter_php::generate(translations, namespace, class)?),
+            Target::Ruby => Ok(globetrotter_ruby::generate(translations, namespace)?),
+            Target::Elixir => Ok(globetrotter_elixir::generate(translations, namespace)?),
+            Target::Lua => Ok(globetrotter_lua::generate(translations)?),
         }
     }
 }
