@@ -13,7 +13,7 @@ One run writes runtime JSON and the bindings the compiler checks. Every file on 
 ## Runtime JSON
 
 `globetrotter` writes one JSON file per language. Its `translations` object maps each full key to
-its text, as a `literal` when the text has no placeholders and as a `template` otherwise:
+its text, as a `template` when the key has arguments and as a `literal` otherwise:
 
 {{% example "quickstart/generated/translations_en.json" %}}
 
