@@ -65,7 +65,7 @@ impl crate::Globetrotter {
         tally.fail_on_errors()?;
         let settings = resolve(&SettingsLayer::default());
         selected.extend(
-            self.options
+            options
                 .translations
                 .iter()
                 .map(|path| (path.clone(), settings)),

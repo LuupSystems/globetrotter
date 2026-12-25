@@ -18,8 +18,6 @@ Polyglot, type-safe internationalization
           enable or disable color [env: GLOBETROTTER_COLOR=]
   [1m-c[0m, [1m--config[0m <CONFIG_PATHS>
           Paths to globetrotter config files or directories to search for one
-  [1m-i[0m, [1m--translation[0m <TRANSLATIONS>
-          Paths to translation files to process
       [1m--engine[0m <TEMPLATE_ENGINE>
           Template engine to use for rendering translations
       [1m--strict[0m[=<STRICT>]

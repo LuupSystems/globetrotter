@@ -259,6 +259,7 @@ mod tests {
     use super::ConfigError;
     use color_eyre::eyre;
     use similar_asserts::assert_eq as sim_assert_eq;
+    use std::collections::BTreeSet;
     use yaml_spanned::{Spanned, Value};
 
     /// Every settings key parses into the config's [`SettingsLayer`],
@@ -331,17 +332,14 @@ mod tests {
     }
 
     /// A file with neither `config` nor `configs` parses to nothing but says
-    /// so, since silently generating nothing hides a misspelled key.
+    /// so.
     #[test_util::test]
     fn warns_about_missing_configurations() -> eyre::Result<()> {
         use codespan_reporting::diagnostic::Severity;
 
-        let raw = indoc::indoc! {"
-            version: 1
-            configuration: {}
-        "};
         let mut diagnostics = vec![];
-        let configs = super::from_str(raw, std::path::Path::new("."), (), None, &mut diagnostics)?;
+        let path = std::path::Path::new(".");
+        let configs = super::from_str("version: 1", path, (), None, &mut diagnostics)?;
 
         assert!(configs.is_empty());
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
@@ -425,6 +423,57 @@ mod tests {
                 "{result:?}"
             );
         }
+    }
+
+    /// A misspelled key is an error at every level, since the config would do
+    /// something else than it says.
+    /// So is a YAML merge, which the parser does not resolve.
+    #[test_util::test]
+    fn rejects_unknown_keys() {
+        for (raw, want) in [
+            (
+                "{ version: 1, configuration: {} }",
+                "unknown key `configuration`",
+            ),
+            (
+                "{ version: 1, config: { check_template: false } }",
+                "unknown config option `check_template`",
+            ),
+            (
+                "{ version: 1, configs: { api: { <<: { languages: [en] } } } }",
+                "unknown config option `<<`",
+            ),
+            (
+                "{ version: 1, config: { inputs: [{ path: a.toml, excludes: b.toml }] } }",
+                "unknown input option `excludes`",
+            ),
+        ] {
+            let path = std::path::Path::new(".");
+            let result = super::from_str(raw, path, (), None, &mut Vec::new());
+            assert!(
+                matches!(&result, Err(ConfigError::UnknownKey { message, .. }) if message == want),
+                "{result:?}"
+            );
+        }
+    }
+
+    /// The schema is written by hand, so it must accept exactly the keys that the
+    /// parser reads.
+    #[test_util::test]
+    fn schema_lists_every_config_key() -> eyre::Result<()> {
+        let schema = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../globetrotter.schema.json"
+        );
+        let schema: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(schema)?)?;
+        let keys = schema["definitions"]["config"]["properties"]
+            .as_object()
+            .ok_or_else(|| eyre::eyre!("the schema has no config"))?;
+        sim_assert_eq!(
+            have: keys.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+            want: super::v1::CONFIG_KEYS.iter().copied().collect::<BTreeSet<_>>()
+        );
+        Ok(())
     }
 
     /// An input's `exclude` accepts one pattern or a list of patterns.

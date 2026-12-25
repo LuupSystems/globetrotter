@@ -231,3 +231,46 @@ fn keys_keep_the_order_of_the_inputs() -> eyre::Result<()> {
     assert_eq!(keys, [r#""translations""#, r#""large""#, r#""greeting""#]);
     Ok(())
 }
+
+/// Generating nothing is not a success: without a config, with a file that only
+/// `lint` and `format` take, or when the exclusions leave no input.
+#[test_util::test]
+fn generating_from_nothing_is_an_error() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let run = |arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_globetrotter"))
+            .current_dir(directory.path())
+            .args(["--color", "never"])
+            .args(arguments)
+            .output()
+    };
+
+    let result = run(&[])?;
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr)?;
+    assert!(
+        stderr.contains(".globetrotter.yaml or globetrotter.yaml"),
+        "{stderr}"
+    );
+
+    let result = run(&["-i", "catalog.toml"])?;
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr)?;
+    assert!(stderr.contains("unexpected argument '-i'"), "{stderr}");
+
+    let result = generate(
+        directory.path(),
+        indoc::indoc! {r"
+            version: 1
+            config:
+              languages: [en]
+              inputs: [{ path: catalog.toml, exclude: '*.toml' }]
+              outputs: { json: out.json }
+        "},
+    )?;
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr)?;
+    assert!(stderr.contains("`exclude` removes every file"), "{stderr}");
+    assert!(!directory.path().join("out.json").exists());
+    Ok(())
+}

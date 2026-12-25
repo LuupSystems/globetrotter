@@ -148,9 +148,17 @@ impl Globetrotter {
     ///
     /// # Errors
     ///
-    /// Returns an error if translation processing or output generation fails.
-    pub async fn execute(self) -> Result<(), globetrotter::Error> {
+    /// Returns an error if there is no config, or if translation processing or
+    /// output generation fails.
+    pub async fn execute(self) -> eyre::Result<()> {
         let start = std::time::Instant::now();
+        if self.configs.is_empty() {
+            let names = globetrotter::config::config_file_names().collect::<Vec<_>>();
+            eyre::bail!(
+                "found no config to generate from; add a `config` to {} in the current directory, or pass --config <FILE>",
+                names.join(" or ")
+            );
+        }
 
         let executor = globetrotter::Executor {
             overrides: self.options.settings_layer(),

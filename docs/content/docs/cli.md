@@ -24,9 +24,7 @@ The options every command takes:
 
 - {{< def "flag-config" >}}-c, --config <PATH>{{< /def >}}: a config file, or a directory to
   look for one in. Repeatable. Without it, `globetrotter` reads `.globetrotter.yaml` or
-  `globetrotter.yaml` from the current directory.
-- {{< def "flag-translation" >}}-i, --translation <PATH>{{< /def >}}: a translation file to
-  read, beside the config's inputs. Repeatable.
+  `globetrotter.yaml` from the current directory. Generating without a config is an error.
 - {{< def "flag-engine" >}}--engine <ENGINE>{{< /def >}}: the template engine, in place of
   the config's `engine`.
 - {{< def "flag-strict" >}}--strict[=<BOOL>]{{< /def >}}: turns warnings into errors.
@@ -56,6 +54,8 @@ globetrotter format [OPTIONS]
 `format` sorts keys, ascending unless `--order descending`, and keeps every comment with the key it
 belongs to; `#!` comments stay at the top of the file, as
 [file-level comments]({{< ref "translations.md#file-level-comments" >}}) describes.
+{{< def "flag-translation" >}}-i, --translation <FILE>{{< /def >}} formats a file beside the config's
+inputs, or without a config. `lint` takes it too.
 `--check` changes nothing and exits with an error when a file would change, for CI. `--dry-run`
 changes nothing either and names the files that would change.
 Without the flag, `dry_run: true` in a config entry does the same for files that only such entries
