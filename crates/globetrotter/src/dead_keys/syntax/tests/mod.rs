@@ -31,6 +31,45 @@ fn argument_wrappers_and_alternate_literals_are_static() {
     }
 }
 
+/// Valid syntax that the grammars do not know by themselves does not stop the scan,
+/// and the calls next to it and in it count.
+#[test_util::test]
+fn type_reexports_and_slot_defaults_are_read() {
+    for (name, source) in [
+        (
+            "index.ts",
+            indoc::indoc! {r#"
+                export type * from "./types";
+                export type * as types from "./types";
+                t("app.live");
+            "#},
+        ),
+        (
+            "index.tsx",
+            r#"export type * from "./types"; t("app.live");"#,
+        ),
+        (
+            "List.vue",
+            r#"<template><List v-slot="{ item, size = 1 }">{{ t("app.live") }}</List></template>"#,
+        ),
+        (
+            "List.vue",
+            r#"<template><List><template #row="{ label = t('app.live') }">{{ label }}</template></List></template>"#,
+        ),
+        (
+            "List.vue",
+            r#"<template><List><template v-slot:row="props">{{ t("app.live", props) }}</template></List></template>"#,
+        ),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        assert_eq!(
+            references.literals,
+            ["app.live".to_owned()].into(),
+            "{source}"
+        );
+    }
+}
+
 #[test_util::test]
 fn documentation_and_exports_do_not_hide_live_expression_children() {
     for (name, source) in [

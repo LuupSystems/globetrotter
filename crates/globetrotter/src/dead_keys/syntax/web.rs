@@ -214,7 +214,16 @@ fn parse_attribute(
     } else {
         "(".to_owned()
     };
-    let suffix = if angular_binding { "\"></p>" } else { ")" };
+    // Vue passes the slot's props to parameters, which can have defaults.
+    let is_slot = dialect == Dialect::Typescript
+        && (name.starts_with('#') || name == "v-slot" || name.starts_with("v-slot:"));
+    let suffix = if angular_binding {
+        "\"></p>"
+    } else if is_slot {
+        ") => 0"
+    } else {
+        ")"
+    };
     let (prefix, suffix) = if (dialect == Dialect::AngularExpression && !angular_binding)
         || name.starts_with('@')
         || name.starts_with("v-on:")
