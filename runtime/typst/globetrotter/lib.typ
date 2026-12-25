@@ -30,12 +30,16 @@
 #let word-pattern = regex("\"[^\"]*\"|'[^']*'|(?:\\[[^\\]]*\\]|[^\\s\\[\"'])+")
 #let number-pattern = regex("^-?[0-9]+(?:\\.[0-9]+)?$")
 #let helper-name-pattern = regex("^[A-Za-z_][A-Za-z0-9_-]*$")
+// What is around a tag that has a line for itself.
+#let line-start-pattern = regex("(?:^|\n)[ \t]*$")
+#let line-end-pattern = regex("^[ \t]*(?:\r?\n|$)")
 
 #let fail(key, message) = panic("globetrotter: key " + repr(key) + ": " + message)
 
 #let type-name(value) = if value == none { "none" } else { repr(type(value)) }
 
 // Splits a source string into text and tag tokens.
+// Like in Handlebars, a block tag or comment with a line for itself takes the whole line.
 #let tokenize(key, source) = {
   let tokens = ()
   let rest = source
@@ -50,7 +54,6 @@
     if text.ends-with("\\") {
       fail(key, "escaped mustache \"\\{{\" is not supported")
     }
-    if text != "" { tokens.push((kind: "text", value: text)) }
     let tail = rest.slice(open)
     let (opener, closer) = if tail.starts-with("{{!--") {
       ("{{!--", "--}}")
@@ -65,11 +68,22 @@
       fail(key, "unterminated " + repr(opener) + " tag")
     }
     let inner = body.slice(0, close)
+    let before = source.slice(0, source.len() - tail.len())
     rest = body.slice(close + closer.len())
-    if opener == "{{!--" or (opener == "{{" and inner.starts-with("!")) {
-      continue
+    let value = inner.trim()
+    let is-comment = opener == "{{!--" or (opener == "{{" and inner.starts-with("!"))
+    let is-block = opener == "{{" and (value == "else" or value.starts-with(regex("[#/]")))
+    if is-comment or is-block {
+      let line-end = rest.match(line-end-pattern)
+      if line-end != none and before.match(line-start-pattern) != none {
+        text = text.trim(regex("[ \t]+"), at: end)
+        rest = rest.slice(line-end.end)
+      }
     }
-    tokens.push((kind: "tag", value: inner.trim(), source: opener + inner + closer))
+    if text != "" { tokens.push((kind: "text", value: text)) }
+    if not is-comment {
+      tokens.push((kind: "tag", value: value, source: opener + inner + closer))
+    }
   }
   tokens
 }

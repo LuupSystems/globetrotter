@@ -40,6 +40,16 @@
 // Comments, including long comments that contain mustaches
 #assert.eq(t("comment", name: "Ada"), "abc Ada")
 
+// A block tag or comment with a line for itself takes the whole line, as in Handlebars
+#assert.eq(
+  t("standalone", name: "Ada", overdue: true),
+  "Dear Ada,\n  Your invoice is overdue.\nRegards now\n",
+)
+#assert.eq(
+  de("standalone", name: "Ada", overdue: false),
+  "Hallo Ada,\nDie Rechnung liegt bei.\nGrüße \n",
+)
+
 // Helpers with path, string, and number parameters, and without parameters
 #assert.eq(t("cart.items", count: 1), "1 item")
 #assert.eq(t("cart.items", count: 3), "3 items")

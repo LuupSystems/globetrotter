@@ -44,6 +44,30 @@ en = "a{{! a note }}b{{!-- {{name}} }} --}}c {{name}}"
 de = "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c {{name}}"
 arguments = { name = "string" }
 
+# A block tag or comment with a line for itself takes the whole line.
+[standalone]
+en = """
+Dear {{name}},
+{{! Say what to do. }}
+{{#if overdue}}
+  Your invoice is overdue.
+  {{else}}
+Your invoice is attached.
+{{/if}}
+Regards {{#if overdue}}now{{/if}}
+"""
+de = """
+Hallo {{name}},
+{{! Say what to do. }}
+{{#if overdue}}
+  Bitte jetzt zahlen.
+  {{else}}
+Die Rechnung liegt bei.
+{{/if}}
+Grüße {{#if overdue}}jetzt{{/if}}
+"""
+arguments = { name = "string", overdue = "boolean" }
+
 [cart.items]
 en = "{{count}} {{pluralize \"item\" count}}"
 de = "{{count}} Artikel"
