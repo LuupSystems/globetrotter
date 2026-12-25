@@ -52,7 +52,8 @@ globetrotter format [OPTIONS]
 {{< terminal "format-help" >}}
 
 `format` sorts keys, ascending unless `--order descending`, and keeps every comment with the key it
-belongs to; `#!` comments stay at the top of the file, as
+belongs to. That is the key below the comment, or the one above it when the comment follows its last
+entry directly and a blank line comes next. `#!` comments stay at the top of the file, as
 [file-level comments]({{< ref "translations.md#file-level-comments" >}}) describes.
 {{< def "flag-translation" >}}-i, --translation <FILE>{{< /def >}} formats a file beside the config's
 inputs, or without a config. `lint` takes it too.

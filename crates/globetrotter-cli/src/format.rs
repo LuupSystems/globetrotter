@@ -6,8 +6,8 @@ use globetrotter::config::{Settings, SettingsLayer};
 use globetrotter::error::Tally;
 use globetrotter::progress::{display_path, print_line};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
-use toml_edit::{ArrayOfTables, Decor, Item, KeyMut, Table};
+use std::collections::{BTreeMap, HashMap};
+use toml_edit::{DocumentMut, Item, KeyMut, RawString, Table, Value};
 use toml_parser::{Source, lexer::TokenKind};
 
 /// The settings that decide how `format` treats a file.
@@ -148,28 +148,37 @@ impl crate::Globetrotter {
 /// A `#!` comment belongs to the file and is emitted before all keys and headers.
 /// An ordinary comment stays attached to the section or language key it sits above
 /// and moves with it (stacked comments included).
+/// One right below the last entry of a section, before a blank line, stays at the
+/// end of that section.
 /// Blank lines between language keys are removed and sections are separated by
 /// exactly one blank line, but a single blank line between two comment paragraphs
 /// is preserved, so the result is clean and idempotent.
 fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
     // Validate the original source before extracting comments so invalid input
     // still reports errors at its original locations.
-    let mut doc: toml_edit::DocumentMut = input.parse()?;
+    let mut doc: DocumentMut = input.parse()?;
     let (file_comments, body) = extract_file_comments(input)?;
     if !file_comments.is_empty() {
         doc = body.parse()?;
     }
+    let input = if file_comments.is_empty() {
+        input
+    } else {
+        &body
+    };
     let mut state = SortState {
-        input: if file_comments.is_empty() {
-            input
-        } else {
-            &body
-        },
+        input,
         order,
+        comments: take_comments_between_tables(&mut doc, input),
         position: 0,
         first_header: true,
     };
-    sort_table(doc.as_table_mut(), &mut state);
+    let root = doc.as_table_mut();
+    let comments = state.take_comments(root);
+    // Without a blank line below them, these comments would belong to the next header.
+    state.first_header = comments.below_last_entry.is_empty();
+    sort_table(root, &mut state);
+    append_comments(root, &comments.below_last_entry, input);
     let formatted = doc.to_string();
     if file_comments.is_empty() {
         Ok(formatted)
@@ -238,13 +247,107 @@ fn extract_file_comments(input: &str) -> eyre::Result<(String, String)> {
     Ok((comments, body))
 }
 
+/// The comments around a table's own lines, which move with it.
+#[derive(Default)]
+struct TableComments {
+    above_header: String,
+    below_last_entry: String,
+}
+
 struct SortState<'a> {
     input: &'a str,
     order: SortOrder,
+    /// Comments by the position of their table in the source.
+    comments: HashMap<Option<isize>, TableComments>,
     // `toml_edit` renders table headers by position, so sorting keys also
     // requires assigning new positions.
     position: isize,
     first_header: bool,
+}
+
+impl SortState<'_> {
+    fn take_comments(&mut self, table: &Table) -> TableComments {
+        self.comments.remove(&table.position()).unwrap_or_default()
+    }
+}
+
+/// Assigns the comments before each header, and those at the end of the document, to
+/// the tables around them.
+///
+/// TOML keeps all of them with what follows, so this has to happen in the order of
+/// the source, before the tables are sorted.
+fn take_comments_between_tables(
+    document: &mut DocumentMut,
+    input: &str,
+) -> HashMap<Option<isize>, TableComments> {
+    let root = document.as_table();
+    let mut headers = Vec::new();
+    collect_headers(root, input, &mut headers);
+    headers.sort_by_key(|(position, _)| *position);
+
+    let mut comments: HashMap<_, TableComments> = HashMap::new();
+    // A document that starts with a header has nothing before its comments.
+    let mut previous = (!root.get_values().is_empty()).then(|| root.position());
+    for (position, text) in headers {
+        // Without a blank line, the comments touch the next header as well.
+        let (below, above) = split_at_blank_line(&text)
+            .filter(|_| previous.is_some())
+            .unwrap_or(("", &text));
+        if let Some(previous) = previous {
+            comments.entry(previous).or_default().below_last_entry = comment_lines(below);
+        }
+        comments.entry(position).or_default().above_header = comment_lines(above);
+        previous = Some(position);
+    }
+
+    if let Some(previous) = previous {
+        let text = raw_text(Some(document.trailing()), input).to_owned();
+        let (below, rest) = split_at_blank_line(&text).unwrap_or((&text, ""));
+        comments.entry(previous).or_default().below_last_entry = comment_lines(below);
+        document.set_trailing(rest);
+    }
+    comments
+}
+
+/// Collects the position of every table with a header, and the text before it.
+fn collect_headers(table: &Table, input: &str, headers: &mut Vec<(Option<isize>, String)>) {
+    for (key, item) in table {
+        // The text may sit in the key's leaf decor (rendered before the `[` of a
+        // dotted header) and in the table's own decor.
+        let mut lead = table
+            .key(key)
+            .map_or("", |key| raw_text(key.leaf_decor().prefix(), input));
+        let children: Vec<&Table> = match item {
+            Item::Table(child) => vec![child],
+            Item::ArrayOfTables(children) => children.iter().collect(),
+            Item::Value(_) | Item::None => vec![],
+        };
+        for child in children {
+            if has_header(child) {
+                let text = raw_text(child.decor().prefix(), input);
+                headers.push((child.position(), format!("{lead}{text}")));
+                lead = "";
+            }
+            collect_headers(child, input, headers);
+        }
+    }
+}
+
+/// Implicit (e.g. the `a` in `[a.b]`) and dotted tables do not render a header line.
+fn has_header(table: &Table) -> bool {
+    !table.is_implicit() && !table.is_dotted()
+}
+
+/// Splits text before its first blank line, if it has one.
+fn split_at_blank_line(text: &str) -> Option<(&str, &str)> {
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        if line.trim().is_empty() && line.ends_with('\n') {
+            return text.split_at_checked(offset);
+        }
+        offset += line.len();
+    }
+    None
 }
 
 fn key_cmp(a: &str, b: &str, order: SortOrder) -> Ordering {
@@ -270,24 +373,17 @@ fn sort_table(table: &mut Table, state: &mut SortState<'_>) {
     table.sort_values_by(|a, _, b, _| key_cmp(a.get(), b.get(), order));
     for (mut key, item) in table.iter_mut() {
         match item {
-            Item::Table(child) => {
-                child.set_position(Some(state.position));
-                state.position += 1;
-                // Implicit (e.g. the `a` in `[a.b]`) and dotted tables do not
-                // render a header line, so they carry no block separation.
-                if !child.is_implicit() && !child.is_dotted() {
-                    normalize_header(&mut key, child, state);
-                }
-                sort_table(child, state);
-            }
+            Item::Table(child) => sort_child(&mut key, child, state),
             Item::ArrayOfTables(children) => {
-                normalize_array_of_tables(&mut key, children, state);
+                for child in children.iter_mut() {
+                    sort_child(&mut key, child, state);
+                }
             }
             Item::Value(_) => {
                 // A comment above a language key lives in the key's leaf decor;
                 // keep it (sorted with the key) but drop blank lines between
                 // language keys.
-                let comments = comments_of(key.leaf_decor(), state.input);
+                let comments = comment_lines(raw_text(key.leaf_decor().prefix(), state.input));
                 key.leaf_decor_mut().set_prefix(comments);
             }
             Item::None => {}
@@ -295,36 +391,53 @@ fn sort_table(table: &mut Table, state: &mut SortState<'_>) {
     }
 }
 
-fn normalize_header(key: &mut KeyMut<'_>, table: &mut Table, state: &mut SortState<'_>) {
-    // A section's leading comment may sit in the key's leaf decor (rendered
-    // before the `[` of a dotted header) and/or in the table's own decor.
-    let mut comments = comments_of(key.leaf_decor(), state.input);
-    comments.push_str(&comments_of(table.decor(), state.input));
-    key.leaf_decor_mut().set_prefix("");
-    table
-        .decor_mut()
-        .set_prefix(block_separator(&comments, state));
-}
-
-fn normalize_array_of_tables(
-    key: &mut KeyMut<'_>,
-    tables: &mut ArrayOfTables,
-    state: &mut SortState<'_>,
-) {
-    let lead = comments_of(key.leaf_decor(), state.input);
-    key.leaf_decor_mut().set_prefix("");
-    for (index, table) in tables.iter_mut().enumerate() {
-        table.set_position(Some(state.position));
-        state.position += 1;
-        let mut comments = comments_of(table.decor(), state.input);
-        if index == 0 {
-            comments = format!("{lead}{comments}");
-        }
+/// Moves a table to the next position with its comments, and sorts its entries.
+fn sort_child(key: &mut KeyMut<'_>, table: &mut Table, state: &mut SortState<'_>) {
+    let comments = if has_header(table) {
+        let comments = state.take_comments(table);
+        key.leaf_decor_mut().set_prefix("");
         table
             .decor_mut()
-            .set_prefix(block_separator(&comments, state));
-        sort_table(table, state);
+            .set_prefix(block_separator(&comments.above_header, state));
+        comments
+    } else {
+        TableComments::default()
+    };
+    table.set_position(Some(state.position));
+    state.position += 1;
+    sort_table(table, state);
+    append_comments(table, &comments.below_last_entry, state.input);
+}
+
+/// Puts comment lines below the last entry of a table, or below its header if it has
+/// no entry of its own.
+fn append_comments(table: &mut Table, comments: &str, input: &str) {
+    if comments.is_empty() {
+        return;
     }
+    let decor = match last_value(table) {
+        Some(value) => value.decor_mut(),
+        None => table.decor_mut(),
+    };
+    // The encoder ends the line after the suffix.
+    let suffix = format!(
+        "{}\n{}",
+        raw_text(decor.suffix(), input),
+        comments.trim_end()
+    );
+    decor.set_suffix(suffix);
+}
+
+/// The value that renders last among a table's own lines.
+fn last_value(table: &mut Table) -> Option<&mut Value> {
+    table
+        .iter_mut()
+        .filter_map(|(_, item)| match item {
+            Item::Value(value) => Some(value),
+            Item::Table(child) if child.is_dotted() => last_value(child),
+            _ => None,
+        })
+        .last()
 }
 
 /// Builds a header's decor prefix.
@@ -341,16 +454,13 @@ fn block_separator(comments: &str, state: &mut SortState<'_>) -> String {
     prefix
 }
 
-fn comments_of(decor: &Decor, input: &str) -> String {
-    let raw = decor
-        .prefix()
-        .and_then(|prefix| {
-            prefix
-                .as_str()
-                .or_else(|| prefix.span().and_then(|span| input.get(span)))
-        })
-        .unwrap_or("");
-    comment_lines(raw)
+/// The source text of a decor's prefix or suffix.
+fn raw_text<'a>(raw: Option<&'a RawString>, input: &'a str) -> &'a str {
+    raw.and_then(|raw| {
+        raw.as_str()
+            .or_else(|| raw.span().and_then(|span| input.get(span)))
+    })
+    .unwrap_or("")
 }
 
 /// Collects comment lines from decor so they stay directly above the
@@ -433,6 +543,73 @@ mod tests {
         }
     }
 
+    /// A comment right below the last entry of a table stays at the end of that table,
+    /// also when it is the last one in the file.
+    /// One after a blank line, or without any, belongs to the next header.
+    #[test_util::test]
+    fn comments_below_a_table_stay_with_it() {
+        let input = indoc! {r#"
+            zebra.en = "Zebra"
+            # zebra.de = "Zebra"
+
+            [zoo]
+            fr = "Zoo"
+            en = "Zoo" # Short.
+            # de = "Tierpark"
+            #   A second line.
+
+            # About the pear.
+            [pear]
+            en = "Pear"
+            # About the menu.
+            [menu.file]
+            args = { name = "string" }
+            en = "File {{name}}"
+            # de = "Datei {{name}}"
+
+            [empty]
+            # Nothing yet.
+
+            [apple]
+            en = "Apple"
+            # de = "Apfel"
+
+            # The end.
+        "#};
+        let want = indoc! {r#"
+            zebra.en = "Zebra"
+            # zebra.de = "Zebra"
+
+            [apple]
+            en = "Apple"
+            # de = "Apfel"
+
+            [empty]
+            # Nothing yet.
+
+            # About the menu.
+            [menu.file]
+            en = "File {{name}}"
+            args = { name = "string" }
+            # de = "Datei {{name}}"
+
+            # About the pear.
+            [pear]
+            en = "Pear"
+
+            [zoo]
+            en = "Zoo" # Short.
+            fr = "Zoo"
+            # de = "Tierpark"
+            #   A second line.
+
+            # The end.
+        "#};
+        let have = format_str(input, SortOrder::Ascending)?;
+        sim_assert_eq!(have: have, want: want);
+        sim_assert_eq!(have: format_str(&have, SortOrder::Ascending)?, want: want);
+    }
+
     #[test_util::test]
     fn collects_file_comments_in_source_order_from_every_position() {
         // Physical header order differs from tree order, and comments can live
@@ -499,6 +676,7 @@ mod tests {
             # About a.
             [a]
             en = "A"
+
             # Ordinary footer.
         "#};
         let want = indoc! {r#"
@@ -515,6 +693,7 @@ mod tests {
             de = "B (de)"
             # About English.
             en = "B" # Inline note.
+
             # Ordinary footer.
         "#};
 
