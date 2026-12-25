@@ -98,7 +98,7 @@ fn piped_output_follows_the_color_choice() -> eyre::Result<()> {
         let failure = run("greeting.en = 1", arguments)?;
         // One line each of the progress, the logs, a diagnostic and the error.
         for (output, text) in [
-            (&success, "wrote"),
+            (&success, "gzipped"),
             (&success, "DEBUG"),
             (&failure, "must be a string"),
             (&failure, "globetrotter failed"),

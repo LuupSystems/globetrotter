@@ -19,6 +19,30 @@ fn generate(root: &Path, config: &str) -> eyre::Result<Output> {
         .output()?)
 }
 
+/// A second run leaves a file alone whose contents are the same, and writes the
+/// others.
+#[test_util::test]
+fn unchanged_outputs_are_not_written_again() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let config = indoc::indoc! {r#"
+        version: 1
+        config:
+          languages: [en, de]
+          inputs: [catalog.toml]
+          outputs: { json: "{{language}}.json" }
+    "#};
+    generate(directory.path(), config)?;
+    let en = directory.path().join("en.json");
+    let modified = en.metadata()?.modified()?;
+    std::fs::write(directory.path().join("de.json"), "old")?;
+
+    let stdout = String::from_utf8(generate(directory.path(), config)?.stdout)?;
+    assert!(stdout.contains("unchanged en.json"), "{stdout}");
+    assert!(stdout.contains("wrote de.json"), "{stdout}");
+    assert_eq!(en.metadata()?.modified()?, modified);
+    Ok(())
+}
+
 /// Two outputs with one file are an error that names both, and neither is
 /// written.
 #[test_util::test]
