@@ -65,9 +65,25 @@ mod tests {
         Ok(())
     }
 
-    /// A write that fails keeps the previous contents and leaves nothing behind.
+    /// The previous file is never written to, so no failure can cut it off: its other
+    /// name still has the previous contents.
     #[test_util::test]
-    fn failed_replacement_keeps_the_target() -> eyre::Result<()> {
+    fn the_previous_file_is_not_written_to() -> eyre::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let target = dir.path().join("target");
+        let other_name = dir.path().join("other-name");
+        std::fs::write(&target, "previous")?;
+        std::fs::hard_link(&target, &other_name)?;
+
+        super::replace_file(&target, "new")?;
+        assert_eq!(std::fs::read_to_string(&target)?, "new");
+        assert_eq!(std::fs::read_to_string(&other_name)?, "previous");
+        Ok(())
+    }
+
+    /// A replacement that fails leaves nothing behind.
+    #[test_util::test]
+    fn failed_replacement_removes_the_temporary_file() -> eyre::Result<()> {
         let dir = tempfile::tempdir()?;
         // A directory with a file in it cannot be replaced by a file.
         let target = dir.path().join("target");
@@ -75,7 +91,6 @@ mod tests {
         std::fs::write(target.join("inner"), "previous")?;
 
         assert!(super::replace_file(&target, "new").is_err());
-        assert_eq!(std::fs::read_to_string(target.join("inner"))?, "previous");
         assert_eq!(std::fs::read_dir(dir.path())?.count(), 1);
         Ok(())
     }
