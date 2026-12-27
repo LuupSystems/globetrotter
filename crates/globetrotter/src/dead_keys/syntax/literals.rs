@@ -92,7 +92,7 @@ pub(super) fn literal(
     dialect: Dialect,
 ) -> io::Result<Option<String>> {
     let node = unwrap_expression(node);
-    if dialect == Dialect::Python && node.kind() == "concatenated_string" {
+    if matches!(dialect, Dialect::Python | Dialect::Cpp) && node.kind() == "concatenated_string" {
         let mut value = String::new();
         let mut cursor = node.walk();
         for child in node
@@ -120,6 +120,15 @@ pub(super) fn literal(
                 .transpose()?
                 .unwrap_or_default(),
         ));
+    }
+    if dialect == Dialect::Cpp && node.kind() == "raw_string_literal" {
+        let mut cursor = node.walk();
+        let content = node
+            .named_children(&mut cursor)
+            .find(|child| child.kind() == "raw_string_content");
+        return content
+            .map(|content| text(content, source).map(str::to_owned))
+            .transpose();
     }
     if dialect == Dialect::Ruby && (raw.starts_with("%q") || raw.starts_with("%Q")) {
         let mut cursor = node.walk();

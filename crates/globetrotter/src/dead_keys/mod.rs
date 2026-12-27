@@ -221,7 +221,8 @@ pub(crate) fn scan_config(
                 path.display()
             )));
         }
-        let content = std::fs::read_to_string(&path)?;
+        // Old C and C++ files are often in another encoding, which only matters in their comments.
+        let content = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
         let references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
         if let Some(offset) = references.syntax_error {

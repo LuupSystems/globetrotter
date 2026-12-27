@@ -75,6 +75,65 @@ fn php_braced_dollar_interpolation_is_dynamic_but_escaped_dollars_are_static() {
     assert_eq!(references.literals, ["app.${kind}".into()].into());
 }
 
+/// C++ joins adjacent strings and has raw ones, and a macro can hold a key.
+#[test_util::test]
+fn cpp_strings_and_macros_hold_keys() {
+    for source in [
+        r#"auto key = "app.live";"#,
+        r#"auto key = u8"app." "live";"#,
+        r#"auto key = R"x(app.live)x";"#,
+        r#"#define KEY "app.live""#,
+        indoc::indoc! {r#"
+            #define TITLE(size) \
+                show(t("app.live"), size)
+        "#},
+    ] {
+        let references = scan(Path::new("app.hpp"), source, &["t".into()])?;
+        assert_eq!(references.literals, ["app.live".into()].into(), "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
+/// The key of a C++ call can only be read if no macro is a part of it.
+#[test_util::test]
+fn cpp_calls_are_recognized() {
+    let functions = ["t".to_owned()];
+    for source in [
+        r#"auto text = t("app.live");"#,
+        r#"auto text = i18n::t("app.live");"#,
+        r#"auto text = texts.t("app.live");"#,
+        r#"auto text = texts->t("app.live", 3);"#,
+        r#"#define TEXT t("app.live")"#,
+        // A test framework's macro is a syntax error to the parser, but what is in it is not.
+        r#"TEST_CASE("texts") { CHECK(t("app.live") == "Live"); }"#,
+    ] {
+        let references = scan(Path::new("app.cpp"), source, &functions)?;
+        assert_eq!(references.calls.len(), 1, "{source}");
+        assert_eq!(references.calls[0].key, "app.live", "{source}");
+        assert_eq!(
+            source.get(references.calls[0].span.clone()),
+            Some(r#""app.live""#),
+            "{source}"
+        );
+        assert!(references.dynamic.is_empty(), "{source}");
+    }
+
+    let source = r#"auto text = t("app." + kind);"#;
+    let references = scan(Path::new("app.cpp"), source, &functions)?;
+    assert_eq!(references.dynamic.len(), 1);
+    assert_eq!(references.dynamic[0].prefix.as_deref(), Some("app."));
+
+    for source in [
+        r#"auto text = t("app." SUFFIX);"#,
+        r#"auto text = t(PREFIX "live");"#,
+        "auto text = t(KEY);",
+    ] {
+        let references = scan(Path::new("app.cpp"), source, &functions)?;
+        assert_eq!(references.calls, Vec::new(), "{source}");
+        assert!(references.dynamic.is_empty(), "{source}");
+    }
+}
+
 #[test_util::test]
 fn csharp_verbatim_literals_preserve_backslashes_and_decode_doubled_quotes() {
     let source = indoc::indoc! {r#"

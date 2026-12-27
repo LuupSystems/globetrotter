@@ -36,6 +36,7 @@ impl Dialect {
             Self::Lua => tree_sitter_lua::LANGUAGE.into(),
             Self::Zig => tree_sitter_zig::LANGUAGE.into(),
             Self::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             Self::Typst => arborium_typst::language().into(),
             Self::Html => tree_sitter_html::LANGUAGE.into(),
             Self::Vue => tree_sitter_vue_next::LANGUAGE.into(),
@@ -214,6 +215,14 @@ fn visit(
     if dialect.is_web_template() {
         return visit_template(node, source, dialect, functions, references);
     }
+    if dialect == Dialect::Cpp && node.kind() == "preproc_arg" {
+        // The grammar leaves the text of a macro alone, which can be a key.
+        // It is only a piece of code, so it says nothing about the syntax of the file.
+        let syntax_error = references.syntax_error;
+        parse_region(source, dialect, Some(node.range()), functions, references)?;
+        references.syntax_error = syntax_error;
+        return Ok(());
+    }
 
     // With a syntax error in it, a call may have another key or other arguments than it seems to.
     let is_intact = is_intact(node, source, dialect);
@@ -242,11 +251,15 @@ fn visit(
         return Ok(());
     }
     // Rust code names a variant, and other languages call a function.
+    // In C++, a function is often passed on, and macros make calls look like something else.
     let name = match dialect {
         Dialect::Rust if matches!(node.kind(), "identifier" | "struct_expression") => {
             rust_identifier(node, source)?
         }
-        Dialect::Rust => None,
+        Dialect::Cpp if matches!(node.kind(), "identifier" | "type_identifier") => {
+            Some(text(node, source)?.to_owned())
+        }
+        Dialect::Rust | Dialect::Cpp => None,
         _ => callee(node, source, dialect)?.map(|callee| last_member(&callee).to_owned()),
     };
     if let Some(name) = name {
@@ -314,7 +327,7 @@ fn callee(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<S
         callee = format!("{}.{callee}", text(object, source)?);
     }
     let callee: String = callee.chars().filter(|c| !c.is_whitespace()).collect();
-    Ok(Some(callee.replace("?.", ".")))
+    Ok(Some(callee.replace("?.", ".").replace("->", ".")))
 }
 
 fn last_member(callee: &str) -> &str {

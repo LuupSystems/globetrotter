@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`lint` reads C++ sources**, `.h` files included. Their string literals and the generated functions count as uses of keys, and the keys of translation calls are checked.
 - **In Typst documents, a comment ends where it does in Handlebars, and whitespace control in it is an error.** `{{!--}}` and `{{!-- note --~}}` used to drop the text up to the next comment.
 - **In Typst documents, a quoted helper argument and a bracketed segment may hold braces and escaped delimiters**, as in `{{say "{{name}}"}}` and `{{say "a \"quote\""}}`. A `}}` inside one used to end the tag.
 - **In Typst documents, braces that do not match are an error**, as in Handlebars. `{{name}}}` printed the extra brace.

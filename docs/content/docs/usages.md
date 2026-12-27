@@ -80,7 +80,8 @@ scan does not prove that code runs.
 A variant of a configured Rust output and a call of a function from the output for
 [another language]({{< ref "outputs.md#other-languages" >}}) count as uses of their keys, since
 deleting the key would break that code. The match is by name: a call of another function with the
-same name counts too, and a function imported under another name does not. Generated files themselves
+same name counts too, and a function imported under another name does not. In C++, where functions
+are often passed on without a call and macros hide calls, every mention of the name counts. Generated files themselves
 do not keep keys alive.
 
 When several configs read the same catalog section, one finding names every config it applies to.
@@ -96,9 +97,9 @@ The scan parses each file as its language:
   Astro's `define:vars` are read as code, with findings at their place in the original file;
 - **HTML templates,** with Angular interpolations, bound attributes and `translate` pipes;
 - **Typst,** in markup and code;
-- **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#.**
-
-C++ sources are not scanned, so keep `usages` out of a build whose keys only C++ code uses.
+- **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#;**
+- **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files, with the text of `#define`
+  macros.
 
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a

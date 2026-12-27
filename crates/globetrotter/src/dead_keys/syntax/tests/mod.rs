@@ -486,6 +486,10 @@ const SOURCE_FIXTURES: &[(&str, &str)] = &[
         include_str!("../../../../../../test-data/usages/App.cs"),
     ),
     (
+        "app.cpp",
+        include_str!("../../../../../../test-data/usages/app.cpp"),
+    ),
+    (
         "app.typ",
         include_str!("../../../../../../test-data/usages/app.typ"),
     ),
@@ -581,6 +585,7 @@ fn source_fixtures_keep_runtime_references_and_exclude_comments() {
                 | "app.lua"
                 | "app.zig"
                 | "App.cs"
+                | "app.cpp"
                 | "app.typ"
         ) {
             assert!(
@@ -642,6 +647,32 @@ fn collects_the_called_functions() {
             "var title = Translations.InboxTitle();",
             Target::Csharp,
             "InboxTitle",
+        ),
+        (
+            "main.cpp",
+            "int main() { show(translations::inbox_title()); }",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        // C++ functions are also passed on, and used in macros.
+        (
+            "main.cc",
+            "auto title = &translations::inbox_title;",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        (
+            "main.h",
+            "#define TITLE show(translations::inbox_title())\n",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        // This looks like the declaration of a function to the parser.
+        (
+            "main.cpp",
+            "int main() { Text title(inbox_title()); }",
+            Target::Cpp,
+            "inbox_title",
         ),
     ] {
         let names = scan(Path::new(file), source, &[])?.names;

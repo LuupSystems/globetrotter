@@ -11,3 +11,6 @@ config:
     cpp:
       path: ./generated/translations.hpp
       namespace: translations
+  # Lets `globetrotter lint` report potentially unused keys.
+  usages:
+    roots: [.]
