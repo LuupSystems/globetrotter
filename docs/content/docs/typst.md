@@ -146,6 +146,8 @@ The runtime implements a Handlebars subset:
 | `{{name param …}}` | A registered helper, called with paths and string or number literals. |
 
 Numbers render with an ASCII minus sign, booleans as `true` or `false`, and `none` as empty text.
+As in Handlebars, a line that holds only one block tag or comment adds nothing to the text.
+
 These Handlebars constructs panic:
 
 - `{{#each}}` and `{{else if}}`;

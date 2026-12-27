@@ -68,6 +68,8 @@ only literals.
 | `{{! comment }}`, `{{!-- comment --}}` | Removed. |
 | `{{name param …}}` | Calls a registered helper with paths and string or number literals. A bare `{{name}}` calls a registered helper before it reads an argument of that name. |
 
+As in Handlebars, a line that holds only one block tag or comment adds nothing to the text.
+
 Numbers render with an ASCII minus sign and booleans as `true` or `false`; `none` renders as empty
 text. Everything else, including `{{#each}}`, `{{else if}}`, partials, whitespace control, `this`,
 `../`, `@` data variables, subexpressions, hash arguments, and `\{{` escapes, panics with a message
