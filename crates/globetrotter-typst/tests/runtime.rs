@@ -164,6 +164,23 @@ const FAILURES: &[(&str, &str)] = &[
         r#"unsupported construct "{{x~}}""#,
     ),
     (
+        r#"#template("{{x ~ }}")"#,
+        r#"unsupported path in "{{x ~ }}""#,
+    ),
+    (
+        r#"#template("a {{! note ~}} b")"#,
+        r#"unsupported construct "{{! note ~}}""#,
+    ),
+    (
+        r#"#template("a {{~!-- note --}} b")"#,
+        r#"unsupported construct "{{~!-- note --}}""#,
+    ),
+    // The comment ends here, not at the next `--}}`, which would drop the text between them.
+    (
+        r#"#template("a {{!-- one --~}} b {{!-- two --}}")"#,
+        r#"unsupported construct "{{!-- one --~}}""#,
+    ),
+    (
         r#"#template("{{@index}}")"#,
         r#"unsupported construct "{{@index}}""#,
     ),

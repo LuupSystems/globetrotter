@@ -151,7 +151,8 @@ As in Handlebars, a line that holds only one block tag or comment adds nothing t
 These Handlebars constructs panic:
 
 - `{{#each}}` and `{{else if}}`;
-- partials and whitespace control;
+- partials;
+- whitespace control (`~`), in comments too;
 - `this`, `../` and `@` data variables;
 - subexpressions and hash arguments;
 - `\{{` escapes.

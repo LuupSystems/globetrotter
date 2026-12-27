@@ -33,6 +33,7 @@
 // What is around a tag that has a line for itself.
 #let line-start-pattern = regex("(?:^|\n)[ \t]*$")
 #let line-end-pattern = regex("^[ \t]*(?:\r?\n|$)")
+#let whitespace-control-pattern = regex("^\\{+~|~\\}+$")
 
 #let fail(key, message) = panic("globetrotter: key " + repr(key) + ": " + message)
 
@@ -56,20 +57,25 @@
     }
     let tail = rest.slice(open)
     let (opener, closer) = if tail.starts-with("{{!--") {
-      ("{{!--", "--}}")
+      ("{{!--", regex("--~?\\}\\}"))
     } else if tail.starts-with("{{{") {
       ("{{{", "}}}")
     } else {
       ("{{", "}}")
     }
     let body = tail.slice(opener.len())
-    let close = body.position(closer)
+    let close = body.match(closer)
     if close == none {
       fail(key, "unterminated " + repr(opener) + " tag")
     }
-    let inner = body.slice(0, close)
+    let inner = body.slice(0, close.start)
+    let construct = opener + inner + close.text
+    // Whitespace control changes the text around a tag, so not even a comment may ignore it.
+    if construct.match(whitespace-control-pattern) != none {
+      fail(key, "unsupported construct " + repr(construct))
+    }
     let before = source.slice(0, source.len() - tail.len())
-    rest = body.slice(close + closer.len())
+    rest = body.slice(close.end)
     let value = inner.trim()
     let is-comment = opener == "{{!--" or (opener == "{{" and inner.starts-with("!"))
     let is-block = opener == "{{" and (value == "else" or value.starts-with(regex("[#/]")))
@@ -82,7 +88,7 @@
     }
     if text != "" { tokens.push((kind: "text", value: text)) }
     if not is-comment {
-      tokens.push((kind: "tag", value: value, source: opener + inner + closer))
+      tokens.push((kind: "tag", value: value, source: construct))
     }
   }
   tokens
@@ -134,13 +140,9 @@
 #let classify(key, token) = {
   let tag = token.value
   let construct = token.source
-  // Whitespace control, partials, inverse sections, data variables, decorators, and
-  // subexpressions are outside the supported subset.
-  if (
-    tag == ""
-      or tag.ends-with("~")
-      or tag.first() in ("~", ">", "^", "&", "@", "*", "(", "!", "=")
-  ) {
+  // Partials, inverse sections, data variables, decorators, and subexpressions are outside the
+  // supported subset.
+  if tag == "" or tag.first() in (">", "^", "&", "@", "*", "(", "!", "=") {
     fail(key, "unsupported construct " + repr(construct))
   }
   if tag == "else" {
