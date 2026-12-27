@@ -387,7 +387,22 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "tree-sitter")]
+    /// A file in another encoding than UTF-8 is read as far as the two agree.
+    #[test_util::test]
+    fn sources_in_other_encodings_are_read() -> eyre::Result<()> {
+        let dir = temp_dir("encoding")?;
+        std::fs::write(
+            dir.join("app.h"),
+            b"// Latin-1: \xfc\nauto title = t(\"title\");\n",
+        )?;
+        let keys = [defined_key("title")];
+        let diagnostics =
+            find_unused_keys(&keys, std::slice::from_ref(&dir), &BTreeSet::new(), false)?;
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
     fn defined_key(key: &str) -> DefinedKey {
         DefinedKey {
             key: key.to_string(),
