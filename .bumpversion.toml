@@ -9,6 +9,7 @@ pre_commit_hooks = [
   "cargo run --offline --locked -p globetrotter-cli -- -c docs/examples/quickstart/globetrotter.yaml"
 ]
 additional_files = [
+  "CHANGELOG.md",
   "Cargo.lock",
   # Match the directories, which are staged recursively; a trailing `/**` matches nothing.
   "docs/examples/*/generated"

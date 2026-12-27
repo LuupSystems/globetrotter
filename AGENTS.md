@@ -49,6 +49,26 @@ Propagate fallible setup with `?`; `clippy.toml` keeps `unwrap` and `expect` den
 Golden tests compare generated output byte for byte with checked-in fixtures.
 `.gitattributes` keeps LF line endings in every checkout for that reason.
 
+## Changelog and versions
+
+A pull request with a user-facing change (a feature, a fix users can notice, a behavior or breaking change) adds one bullet under `## Unreleased` in `CHANGELOG.md`: a bold one-line statement, optionally followed by one short sentence that names the config key, command or flag.
+Lead a breaking change with `**Breaking:`.
+CI, tooling, tests, refactors and dependency bumps get no entry.
+A release moves the `## Unreleased` entries under a new `## vX.Y.Z` heading before the bump, which commits `CHANGELOG.md` through `.bumpversion.toml`.
+
+A patch release keeps every user working without a change on their side.
+Users rely on:
+
+- the config file and the format of the translation files,
+- the commands, flags and exit statuses of the CLI, and the lint codes in `allow` lists,
+- the generated files: the shape of the JSON, and the names and types in the bindings,
+- the functions and errors of the Typst runtime package,
+- the parts of the `globetrotter` library that a build script needs: the config types and `Executor`.
+
+Anything that can break one of them, or that users have to adapt to, such as a new default or input that is now refused, makes the release a minor one.
+The other crates are internal layers and promise nothing of their own.
+Major versions are not used.
+
 ## Configuration schema
 
 `globetrotter.schema.json` is maintained by hand and rejects unknown keys.
