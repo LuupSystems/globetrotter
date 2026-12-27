@@ -933,6 +933,10 @@ mod tests {
                 ],
             ),
             (
+                r#"names = "any""#,
+                &["{{names}}", "{{names.[0]}} & {{names.[1]}}"],
+            ),
+            (
                 r#"groups = "any""#,
                 &[
                     "{{#each groups}}{{#each items}}{{../label}}{{/each}}{{/each}}",
@@ -1101,6 +1105,12 @@ mod tests {
                 r#"premium = "boolean""#,
                 &["{{#premium}}{{nmea}}{{/premium}}"],
                 &["template uses `{{nmea}}` which is not declared in `arguments`"],
+            ),
+            // The body of a section over a string is rendered with the string.
+            (
+                r#"name = "string", title = "string""#,
+                &["{{#name}}Hello {{this}}{{/name}}"],
+                &["argument `title` is declared but never used"],
             ),
             // A block with parameters calls a helper, even one named like an argument.
             (

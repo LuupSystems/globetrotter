@@ -144,21 +144,22 @@ impl Walk<'_> {
         }
 
         // A section such as `{{#items}}` is named after an argument of the key.
-        // Handlebars renders its body for each item of a list or for an object, but with the
-        // context around it if the value is `true`, which is all that a boolean can be.
-        let is_field = self.contexts(0) != origin(Origin::Arguments);
-        if !is_field && helper.params.is_empty() && helper.hash.is_empty() {
+        // Handlebars renders its body with the value, or with each item of a list, but with the
+        // context around it if the value is `true`.
+        // That is all that a boolean can be, and of the other types only `any` allows it.
+        let values = self.named(name);
+        if let [value] = values.as_slice()
+            && let (Origin::Arguments, [argument]) = (value.origin, value.names.as_slice())
+            && helper.params.is_empty()
+            && helper.hash.is_empty()
+        {
             // A helper that is given nothing, such as `{{#bold}}`, has no other context to render
             // the body with.
-            let kind = self.declared.get(name)?;
-            let values = vec![Value {
-                origin: Origin::Arguments,
-                names: vec![name.clone()],
-            }];
+            let kind = self.declared.get(argument)?;
             self.record(values.clone(), Role::Control);
             return (*kind != ArgumentType::Boolean).then_some(Scope {
                 values,
-                may_keep_context: true,
+                may_keep_context: *kind == ArgumentType::Any,
             });
         }
 
@@ -177,6 +178,7 @@ impl Walk<'_> {
             if let Parameter::Subexpression(subexpression) = parameter
                 && let TemplateElement::Expression(helper) = subexpression.element.as_ref()
             {
+                self.record(self.values(&helper.name), role);
                 self.parameters(helper, role);
             } else {
                 self.record(self.values(parameter), role);
@@ -217,25 +219,21 @@ impl Walk<'_> {
         let is_field = ["this.", "this/", "./"]
             .iter()
             .any(|current| raw.starts_with(current));
-        let first = names.split_first().filter(|_| levels == 0 && !is_field);
-        let local = first.and_then(|(first, fields)| {
-            let local = self
-                .locals
-                .iter()
-                .rev()
-                .find(|local| local.name == *first)?;
-            Some((local.values.clone(), fields))
-        });
-        let (contexts, fields) = match local {
-            Some(local) => local,
-            None if raw.starts_with("@root") => (origin(Origin::Arguments), names.as_slice()),
-            None => (self.contexts(levels), names.as_slice()),
-        };
-        let values = contexts.into_iter().map(|mut value| {
-            value.names.extend_from_slice(fields);
-            value
-        });
-        values.collect()
+        match names.split_first() {
+            _ if raw.starts_with("@root") => fields(origin(Origin::Arguments), &names),
+            Some((first, rest)) if levels == 0 && !is_field => fields(self.named(first), rest),
+            _ => fields(self.contexts(levels), &names),
+        }
+    }
+
+    /// The values that a plain name may refer to: those of a block parameter, or a field of the
+    /// context.
+    fn named(&self, name: &str) -> Vec<Value> {
+        let local = self.locals.iter().rev().find(|local| local.name == name);
+        local.map_or_else(
+            || fields(self.contexts(0), &[name.to_string()]),
+            |local| local.values.clone(),
+        )
     }
 
     /// The values that may be the context `levels` above the innermost one.
@@ -260,6 +258,20 @@ fn origin(origin: Origin) -> Vec<Value> {
         origin,
         names: Vec::new(),
     }]
+}
+
+/// The values that `names` lead to from each of `values`.
+fn fields(mut values: Vec<Value>, names: &[String]) -> Vec<Value> {
+    for value in &mut values {
+        for name in names {
+            // An index leads to an item of a list, which shares the names of the list.
+            let is_item = !value.names.is_empty() && name.parse::<usize>().is_ok();
+            if !is_item {
+                value.names.push(name.clone());
+            }
+        }
+    }
+    values
 }
 
 /// Compares the branches by their elements only, since a template's line and
@@ -356,6 +368,10 @@ mod tests {
                 r#"{{#if formal}}a{{else}}b{{/if}}{{#unless (eq status "open")}}c{{/unless}}"#,
                 &["Control formal", "Control status"],
             ),
+            (
+                "{{#if (account.is_trial)}}Trial{{/if}}",
+                &["Control account.is_trial"],
+            ),
             // The body of `each` and `with` is rendered with the item.
             (
                 "{{#each items}}{{price}} {{this}} {{@index}}{{/each}}",
@@ -446,6 +462,15 @@ mod tests {
             (
                 "{{#premium}}{{name}}{{/premium}}",
                 &["Interpolated name", "Control premium"],
+            ),
+            // A block parameter is what a section with its name is about.
+            (
+                "{{#with items as |row|}}{{#each cells}}{{#row}}{{name}}{{/row}}{{/each}}{{/with}}",
+                &[
+                    "Interpolated items.name | items.cells.name",
+                    "Control items",
+                    "Control items.cells",
+                ],
             ),
             // What a helper returns or renders its block with is unknown.
             (
