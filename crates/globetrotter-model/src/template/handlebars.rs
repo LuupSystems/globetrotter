@@ -263,13 +263,7 @@ fn origin(origin: Origin) -> Vec<Value> {
 /// The values that `names` lead to from each of `values`.
 fn fields(mut values: Vec<Value>, names: &[String]) -> Vec<Value> {
     for value in &mut values {
-        for name in names {
-            // An index leads to an item of a list, which shares the names of the list.
-            let is_item = !value.names.is_empty() && name.parse::<usize>().is_ok();
-            if !is_item {
-                value.names.push(name.clone());
-            }
-        }
+        value.names.extend_from_slice(names);
     }
     values
 }
