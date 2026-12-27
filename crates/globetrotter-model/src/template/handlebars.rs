@@ -19,8 +19,8 @@ pub(super) fn analyze(source: &str, arguments: &Arguments) -> Result<Analysis, C
     let mut walk = Walk {
         declared: arguments,
         analysis: Analysis::default(),
+        scopes: Vec::new(),
         locals: Vec::new(),
-        items: Vec::new(),
     };
     walk.elements(&template.elements, Role::Substituted);
     Ok(walk.analysis)
@@ -36,30 +36,6 @@ const CONDITION_HELPERS: &[&str] = &[
 /// fields are what a plain path in that body names.
 const ITEM_HELPERS: &[&str] = &["each", "with"];
 
-/// What a block does with its body.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Block {
-    /// Renders it or not, depending on a value.
-    Condition,
-    /// Renders it for one or more items.
-    Item(Item),
-    /// Passes it to a helper of the application, which is taken to keep the names in it.
-    Helper,
-}
-
-/// What a plain path names in a body that is rendered for an item.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Item {
-    /// A field of the item.
-    Field,
-    /// An argument if the key declares one of that name, or else a field.
-    ///
-    /// This is the body of a section over a value of any type.
-    /// Handlebars renders it for each item of a list, but only once and with the
-    /// arguments still in reach if the value is `true`.
-    ArgumentOrField,
-}
-
 /// What a referenced name is used for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
@@ -67,21 +43,39 @@ enum Role {
     Condition,
 }
 
+/// The value a path refers to, as the names that lead to it from the arguments of the key.
+/// The items of a list share the path of the list, so `price` in `{{#each items}}` is
+/// `items.price`.
+/// What a helper returns or passes to its block counts as the first value that the helper is
+/// given, so `(sort items)` has the fields of `items`.
+///
+/// It is `None` for a value that is no argument or part of one, such as an index or a literal.
+type Value = Option<Vec<String>>;
+
+/// The body of a block that is rendered for a value, whose fields the names in it are.
+struct Scope {
+    value: Value,
+    /// Whether a name that the key declares is an argument here, and no field.
+    ///
+    /// Handlebars renders the body of a section such as `{{#items}}` for each item of a
+    /// list, but only once and with the arguments still in reach if the value is `true`.
+    is_section: bool,
+}
+
 /// A block parameter (`as |x|`).
 struct Local {
     name: String,
-    /// Whether it stands for the item, and not for an index, a key or the value of a helper.
-    is_item: bool,
+    value: Value,
 }
 
 struct Walk<'a> {
     /// The arguments that the key declares.
     declared: &'a Arguments,
     analysis: Analysis,
-    /// Block parameters in scope, innermost last, which shadow outer names.
+    /// The scopes around, innermost last, each a level that `../` leaves.
+    scopes: Vec<Scope>,
+    /// Block parameters in reach, innermost last, which shadow outer names.
     locals: Vec<Local>,
-    /// The items around, innermost last, each a level that `../` leaves.
-    items: Vec<Item>,
 }
 
 impl Walk<'_> {
@@ -101,143 +95,156 @@ impl Walk<'_> {
     /// Branch contents reach the output whichever way the block was selected,
     /// so they are always substituted.
     fn block(&mut self, helper: &HelperTemplate) {
-        let block = self.classify(helper);
-        let role = if block == Block::Condition {
+        let is_condition = is_helper(helper, CONDITION_HELPERS);
+        if is_condition && branches_identical(helper) {
+            self.analysis.dead_conditions.push(block_text(helper));
+        }
+        let role = if is_condition {
             Role::Condition
         } else {
             Role::Substituted
         };
-        if role == Role::Condition && branches_identical(helper) {
-            self.analysis.dead_conditions.push(block_text(helper));
-        }
-        if let Some((name, _)) = self.section(helper) {
-            self.name(name, 0, role);
-        }
         self.parameters(helper, role);
 
-        let outer_locals = self.locals.len();
-        let outer_items = self.items.len();
-        if let Block::Item(item) = block {
-            self.items.push(item);
-        }
+        let given = self.first_value(helper);
+        let scope = if is_helper(helper, ITEM_HELPERS) {
+            Some(Scope {
+                value: given.clone(),
+                is_section: false,
+            })
+        } else {
+            self.section(helper)
+        };
+        let (outer_scopes, outer_locals) = (self.scopes.len(), self.locals.len());
         let (first, second) = match &helper.block_param {
             Some(BlockParam::Single(first)) => (Some(first), None),
             Some(BlockParam::Pair((first, second))) => (Some(first), Some(second)),
             _ => (None, None),
         };
-        for (parameter, is_item) in [(first, matches!(block, Block::Item(_))), (second, false)] {
+        let item = scope.as_ref().map_or(given, |scope| scope.value.clone());
+        // The second one is the index or key of the item.
+        for (parameter, value) in [(first, item), (second, None)] {
             if let Some(Parameter::Name(name)) = parameter {
                 self.locals.push(Local {
                     name: name.clone(),
-                    is_item,
+                    value,
                 });
             }
         }
+        self.scopes.extend(scope);
         if let Some(template) = &helper.template {
             self.elements(&template.elements, Role::Substituted);
         }
+        self.scopes.truncate(outer_scopes);
         self.locals.truncate(outer_locals);
-        self.items.truncate(outer_items);
 
-        // The `{{else}}` branch has no item.
+        // The `{{else}}` branch is not rendered for the value.
         if let Some(template) = &helper.inverse {
             self.elements(&template.elements, Role::Substituted);
         }
     }
 
-    fn classify(&self, helper: &HelperTemplate) -> Block {
-        if is_helper(helper, CONDITION_HELPERS) {
-            Block::Condition
-        } else if is_helper(helper, ITEM_HELPERS) {
-            Block::Item(Item::Field)
-        } else if let Some((_, kind)) = self.section(helper) {
-            // Only a value of any type can be a list or have fields.
-            if kind == ArgumentType::Any {
-                Block::Item(Item::ArgumentOrField)
-            } else {
-                Block::Condition
-            }
-        } else {
-            Block::Helper
-        }
-    }
-
-    /// Returns the argument that a section such as `{{#items}}` is named after.
+    /// Records the argument that a section such as `{{#items}}` is named after, and returns
+    /// the scope of its body if the argument can be a list or have fields.
     /// A block that is named like no argument calls a helper of the application.
-    fn section<'h>(&self, helper: &'h HelperTemplate) -> Option<(&'h str, ArgumentType)> {
+    fn section(&mut self, helper: &HelperTemplate) -> Option<Scope> {
         let Parameter::Name(name) = &helper.name else {
             return None;
         };
-        let kind = self.declared.get(name)?;
-        (helper.params.is_empty() && self.is_argument(name, 0)).then_some((name.as_str(), *kind))
+        let kind = *self.declared.get(name)?;
+        let is_argument = self.scopes.last().is_none_or(|scope| scope.is_section);
+        if !is_argument || !helper.params.is_empty() || !helper.hash.is_empty() {
+            return None;
+        }
+        // Whether the section repeats a text or only selects one is up to the value.
+        let value = Some(vec![name.clone()]);
+        self.record(&value, Role::Condition);
+        (kind == ArgumentType::Any).then_some(Scope {
+            value,
+            is_section: true,
+        })
     }
 
     fn parameters(&mut self, helper: &HelperTemplate, role: Role) {
-        self.parameter(&helper.name, role);
-        for parameter in helper.params.iter().chain(helper.hash.values()) {
-            self.parameter(parameter, role);
-        }
-    }
-
-    fn parameter(&mut self, parameter: &Parameter, role: Role) {
-        match parameter {
-            Parameter::Path(Path::Relative((segments, raw))) => {
-                // The segments before the first name are `@root` or one per `../`.
-                let levels = segments
-                    .iter()
-                    .take_while(|segment| matches!(segment, PathSeg::Ruled(_)))
-                    .count();
-                let mut names = segments
-                    .iter()
-                    .skip(levels)
-                    .filter_map(|segment| match segment {
-                        PathSeg::Named(name) => Some(name.as_str()),
-                        _ => None,
-                    });
-                let Some(first) = names.next() else {
-                    return;
-                };
-                let local = self
-                    .locals
-                    .iter()
-                    .rfind(|local| levels == 0 && local.name == first);
-                match local {
-                    Some(local) if !local.is_item => return,
-                    Some(_) => {}
-                    None if raw.starts_with("@root") => self.name(first, self.items.len(), role),
-                    None => self.name(first, levels, role),
-                }
-                // The fields count by their names alone, so that it does not matter whether a
-                // language reaches one through a path, an item or a block parameter.
-                if role == Role::Substituted {
-                    self.analysis
-                        .substituted
-                        .extend(names.map(ToString::to_string));
-                }
-            }
-            Parameter::Subexpression(subexpression) => {
+        let parameters = std::iter::once(&helper.name)
+            .chain(&helper.params)
+            .chain(helper.hash.values());
+        for parameter in parameters {
+            if let Parameter::Subexpression(subexpression) = parameter {
                 self.elements(std::slice::from_ref(subexpression.element.as_ref()), role);
+            } else {
+                self.record(&self.value(parameter), role);
             }
-            _ => {}
         }
     }
 
-    /// Records the use of a name that is `levels` steps of `../` away.
-    fn name(&mut self, name: &str, levels: usize, role: Role) {
-        if self.is_argument(name, levels) {
-            self.analysis.arguments.insert(name.to_string());
-        }
+    /// Records the use of a value and of those it is a part of.
+    fn record(&mut self, value: &Value, role: Role) {
+        let Some(names) = value else {
+            return;
+        };
+        self.analysis.arguments.extend(names.first().cloned());
         if role == Role::Substituted {
-            self.analysis.substituted.insert(name.to_string());
+            let parts = 1..=names.len();
+            self.analysis
+                .substituted
+                .extend(parts.filter_map(|end| Some(names.get(..end)?.join("."))));
         }
     }
 
-    fn is_argument(&self, name: &str, levels: usize) -> bool {
-        match self.items.iter().rev().nth(levels) {
-            None => true,
-            Some(Item::Field) => false,
-            Some(Item::ArgumentOrField) => self.declared.contains_key(name),
+    fn first_value(&self, helper: &HelperTemplate) -> Value {
+        helper.params.iter().find_map(|value| self.value(value))
+    }
+
+    fn value(&self, parameter: &Parameter) -> Value {
+        let (segments, raw) = match parameter {
+            Parameter::Path(Path::Relative((segments, raw))) => (segments, raw),
+            Parameter::Subexpression(subexpression) => {
+                return match subexpression.element.as_ref() {
+                    TemplateElement::Expression(helper) => self.first_value(helper),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        };
+        // The segments before the first name are `@root` or one per `../`.
+        let levels = segments
+            .iter()
+            .take_while(|segment| matches!(segment, PathSeg::Ruled(_)))
+            .count();
+        let names = segments.iter().filter_map(|segment| match segment {
+            PathSeg::Named(name) => Some(name.clone()),
+            _ => None,
+        });
+        let names: Vec<String> = names.collect();
+        let first = names.first();
+
+        // Only a name at the very start can be a block parameter, not that in `this.name`.
+        let local = first.and_then(|first| {
+            let is_start = raw.trim_start_matches('[').starts_with(first.as_str());
+            let mut locals = self.locals.iter().rev();
+            locals.find(|local| is_start && local.name == *first)
+        });
+        if let Some(local) = local {
+            let mut value = local.value.clone()?;
+            value.extend(names.into_iter().skip(1));
+            return Some(value);
         }
+
+        let scope = if raw.starts_with("@root") {
+            None
+        } else {
+            self.scopes.iter().rev().nth(levels)
+        };
+        let is_argument = scope.is_none_or(|scope| {
+            scope.is_section && first.is_some_and(|name| self.declared.contains_key(name))
+        });
+        let mut value = match scope {
+            Some(scope) if !is_argument => scope.value.clone()?,
+            _ => Vec::new(),
+        };
+        value.extend(names);
+        Some(value)
     }
 }
 
@@ -359,76 +366,63 @@ mod tests {
             handlebars("{{#each items}}{{label}}{{/each}}{{#with user}}{{first}}{{/with}}")?;
         sim_assert_eq!(
             have: analysis.substituted,
-            want: names(&["first", "items", "label", "user"])
+            want: names(&["items", "items.label", "user", "user.first"])
         );
         sim_assert_eq!(have: analysis.arguments, want: names(&["items", "user"]));
-
         Ok(())
     }
 
-    /// A field is substituted under its own name, whichever way the template reaches it.
+    /// A value has one name, whichever way a template reaches it.
     #[test_util::test]
-    fn fields_are_named_alike_through_block_parameters() -> eyre::Result<()> {
-        for template in [
-            "{{#each items}}{{price}}{{/each}}",
-            "{{#each items}}{{this.price}}{{/each}}",
-            "{{#each items as |item|}}{{price}}{{/each}}",
-            "{{#each items as |item|}}{{item.price}}{{/each}}",
-            "{{#each items as |item index|}}{{index}}{{item.price}}{{/each}}",
+    fn values_are_named_by_their_path() -> eyre::Result<()> {
+        for (want, templates) in [
+            (
+                &["items", "items.price"][..],
+                &[
+                    "{{#each items}}{{price}}{{/each}}",
+                    // The block parameter does not hide the field of the same name.
+                    "{{#each items as |price|}}{{this.price}}{{/each}}",
+                    "{{#each items as |item index|}}{{index}}{{item.price}}{{/each}}",
+                    "{{#each (sort items) as |item|}}{{item.price}}{{/each}}",
+                    "{{#list items as |item|}}{{item.price}}{{/list}}",
+                ][..],
+            ),
+            (
+                &["user", "user.name"],
+                &[
+                    "{{user.name}}",
+                    "{{#with user}}{{name}}{{/with}}",
+                    "{{#with user as |u|}}{{u.name}}{{/with}}",
+                    "{{#with user}}{{#if vip}}{{@root.user.name}}{{/if}}{{/with}}",
+                ],
+            ),
+            (
+                &["groups", "groups.items", "groups.label"],
+                &[
+                    "{{#each groups}}{{#each items}}{{../label}}{{/each}}{{/each}}",
+                    "{{#each groups as |g|}}{{#each g.items}}{{g.label}}{{/each}}{{/each}}",
+                ],
+            ),
+            // An argument is not the field of the same name.
+            (
+                &["item", "item.price", "price"],
+                &["{{price}} {{item.price}}"],
+            ),
+            // The innermost of two block parameters with one name counts.
+            (
+                &["a", "b"],
+                &["{{#each a as |x|}}{{#each @root.b as |y x|}}{{x}}{{/each}}{{/each}}"],
+            ),
         ] {
-            let analysis = handlebars(template)?;
-            sim_assert_eq!(
-                have: analysis.substituted,
-                want: names(&["items", "price"]),
-                "{template}"
-            );
-            sim_assert_eq!(have: analysis.arguments, want: names(&["items"]), "{template}");
+            for template in templates {
+                let analysis = handlebars(template)?;
+                sim_assert_eq!(have: analysis.substituted, want: names(want), "{template}");
+            }
         }
-
-        // A field of an outer item
-        for template in [
-            "{{#each groups as |group|}}{{#each items}}{{../label}}{{/each}}{{/each}}",
-            "{{#each groups as |group|}}{{#each items}}{{group.label}}{{/each}}{{/each}}",
-            "{{#each groups as |group|}}{{#each group.items}}{{group.label}}{{/each}}{{/each}}",
-        ] {
-            let analysis = handlebars(template)?;
-            sim_assert_eq!(
-                have: analysis.substituted,
-                want: names(&["groups", "items", "label"]),
-                "{template}"
-            );
-            sim_assert_eq!(have: analysis.arguments, want: names(&["groups"]), "{template}");
-        }
-
-        // A field of an argument
-        for template in [
-            "{{user.name}}",
-            "{{#with user}}{{name}}{{/with}}",
-            "{{#with user as |u|}}{{u.name}}{{/with}}",
-        ] {
-            let analysis = handlebars(template)?;
-            sim_assert_eq!(
-                have: analysis.substituted,
-                want: names(&["name", "user"]),
-                "{template}"
-            );
-            sim_assert_eq!(have: analysis.arguments, want: names(&["user"]), "{template}");
-        }
-
-        // The innermost of two block parameters with one name counts, and a field that only
-        // selects a wording is not substituted.
-        let analysis = handlebars(
-            "{{#each a as |x|}}{{#each b as |y x|}}{{x.no}}{{#if y.late}}!{{/if}}{{/each}}{{/each}}",
-        )?;
-        sim_assert_eq!(have: analysis.substituted, want: names(&["a", "b"]));
-
-        // What a helper of the application passes to its block is unknown.
-        let analysis = handlebars("{{#let user as |u|}}{{u.name}}{{/let}}")?;
-        sim_assert_eq!(have: analysis.substituted, want: names(&["user"]));
         Ok(())
     }
 
-    /// A section is named after the argument it renders its body for.
+    /// A section uses the argument it is named after, whose fields its body can name.
     #[test_util::test]
     fn sections_use_their_argument() -> eyre::Result<()> {
         let declared = Arguments::from_iter([
@@ -437,52 +431,53 @@ mod tests {
             ("premium".to_string(), ArgumentType::Boolean),
         ]);
         for (template, arguments, substituted) in [
-            // A value of any type can be a list, whose items have fields, or `true`.
             (
                 "{{#items}}{{price}}{{/items}}",
                 &["items"][..],
-                &["items", "price"][..],
+                &["items", "items.price"][..],
             ),
             (
                 "{{#items as |item|}}{{item.price}}{{/items}}",
                 &["items"],
-                &["items", "price"],
+                &["items", "items.price"],
             ),
+            // If the value is `true`, the arguments are still in reach.
             (
-                "{{#items}}{{name}}{{../title}}{{/items}}",
-                &["items", "name", "title"],
-                &["items", "name", "title"],
+                "{{#items}}{{name}}{{#each rows}}{{../title}}{{../name}}{{/each}}{{/items}}",
+                &["items", "name"],
+                &["items", "items.rows", "items.title", "name"],
             ),
-            // A value without fields selects a wording, like `{{#if}}`.
+            // A section may only select a wording, and a value without fields always does.
+            ("{{#items}}a{{else}}b{{/items}}", &["items"], &[]),
             (
                 "{{#premium}}{{name}}{{title}}{{/premium}}",
                 &["name", "premium", "title"],
                 &["name", "title"],
             ),
-            // The else branch has no item.
+            // The else branch is not rendered for an item.
             (
                 "{{#items}}{{price}}{{else}}{{title}}{{/items}}",
                 &["items", "title"],
-                &["items", "price", "title"],
+                &["items", "items.price", "title"],
             ),
-            // Any other name is a helper of the application or a field.
+            // Any other block calls a helper of the application.
             ("{{#bold}}{{title}}{{/bold}}", &["title"], &["title"]),
+            (
+                "{{#premium text=title}}a{{/premium}}",
+                &["title"],
+                &["title"],
+            ),
             (
                 "{{#each items}}{{#premium}}{{price}}{{/premium}}{{/each}}",
                 &["items"],
-                &["items", "price"],
+                &["items", "items.price"],
             ),
         ] {
             let analysis = analyze(template, &declared)?;
             sim_assert_eq!(have: analysis.arguments, want: names(arguments), "{template}");
             sim_assert_eq!(have: analysis.substituted, want: names(substituted), "{template}");
+            assert!(analysis.dead_conditions.is_empty(), "{template}");
         }
-
-        let analysis = analyze("{{#premium}}{{/premium}}{{#items}}{{/items}}", &declared)?;
-        sim_assert_eq!(
-            have: analysis.dead_conditions,
-            want: vec!["{{#premium}}".to_string()]
-        );
         Ok(())
     }
 

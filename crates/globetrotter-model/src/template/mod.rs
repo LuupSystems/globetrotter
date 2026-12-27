@@ -22,9 +22,9 @@ use std::collections::BTreeSet;
 pub struct Analysis {
     /// Names of the key's arguments, whichever way the template uses them.
     pub arguments: BTreeSet<String>,
-    /// Names whose values reach the output: interpolated, passed to a helper,
-    /// or iterated.
-    /// They include the fields of an argument or item, which are no arguments of the key.
+    /// Values that reach the output: interpolated, passed to a helper, or iterated.
+    /// A field is named by its path from the argument, such as `items.price`, whichever way
+    /// the template reaches it, and the values that it is a part of are listed too.
     /// Every language of a key must reference these.
     /// A name that only selects a wording, such as the parameter of a conditional
     /// block, is not one of them: a language without the distinction may leave it out.

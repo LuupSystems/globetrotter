@@ -889,22 +889,6 @@ mod tests {
         );
     }
 
-    /// A field of an item is no argument, but a language that leaves it out still
-    /// loses a value.
-    #[test_util::test]
-    fn flags_item_field_missing_in_one_language() {
-        let raw = indoc::indoc! {r#"
-            [cart.lines]
-            en = "{{#each items}}{{label}}: {{price}}, {{/each}}"
-            de = "{{#each items}}{{label}}, {{/each}}"
-            arguments = { items = "any" }
-        "#};
-        assert_eq!(
-            messages(raw, &[])?,
-            ["placeholder `{{price}}` is missing from the `de` translation"]
-        );
-    }
-
     /// Languages may name a field in different ways, and one that leaves it out is still reported.
     #[test_util::test]
     fn compares_fields_behind_block_parameters() {
@@ -916,11 +900,11 @@ mod tests {
         "#};
         assert_eq!(
             messages(raw, &[])?,
-            ["placeholder `{{price}}` is missing from the `de` translation"]
+            ["placeholder `{{items.price}}` is missing from the `de` translation"]
         );
     }
 
-    /// A section uses the argument it is named after, and only a list has items with fields.
+    /// A section uses the argument it is named after, and an item may have any field.
     #[test_util::test]
     fn sections_use_their_argument() {
         let raw = indoc::indoc! {r#"
