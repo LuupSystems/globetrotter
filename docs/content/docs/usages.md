@@ -81,8 +81,8 @@ A variant of a configured Rust output and a call of a function from the output f
 [another language]({{< ref "outputs.md#other-languages" >}}) count as uses of their keys, since
 deleting the key would break that code. The match is by name: a call of another function with the
 same name counts too, and a function imported under another name does not. In C++, where functions
-are often passed on without a call and macros hide calls, every mention of the name counts. Generated files themselves
-do not keep keys alive.
+are often passed on without a call and macros hide calls, every mention of the name counts.
+Generated files themselves do not keep keys alive.
 
 When several configs read the same catalog section, one finding names every config it applies to.
 A key unused by one config may still be used by another, perhaps under another prefix, so check all
@@ -122,7 +122,8 @@ usages:
 
 - **A name without a dot,** such as `t`, matches that function and the last member of a callee,
   such as `i18n.t`.
-- **A dotted name,** such as `i18n.lookup`, matches only that whole callee.
+- **A dotted name,** such as `i18n.lookup`, matches only that whole callee. A C++ callee is written
+  as in the code, such as `i18n->lookup`.
 
 The match is by name, without resolving imports or types, so an unrelated function named `t` also
 matches unless the list is narrower. The key is the call's first argument; in Typst, the first
