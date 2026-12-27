@@ -451,7 +451,7 @@ fn analyze_templates<'a>(
 ) -> Vec<Analyzed<'a>> {
     let mut per_language = Vec::new();
     for (language, value) in &translation.language {
-        match analyzer.analyze(value.as_ref()) {
+        match analyzer.analyze(value.as_ref(), &translation.arguments) {
             Ok(analysis) => per_language.push(Analyzed {
                 language: *language,
                 value,
@@ -484,18 +484,8 @@ fn lint_templates(
     let allow = &translation.allow;
     let per_language = analyze_templates(translation, analyzer, diagnostics);
 
-    let used: BTreeSet<&str> = per_language
-        .iter()
-        .flat_map(|analyzed| analyzed.analysis.arguments.iter().map(String::as_str))
-        .collect();
-    let substituted: BTreeSet<&str> = per_language
-        .iter()
-        .flat_map(|analyzed| analyzed.analysis.substituted.iter().map(String::as_str))
-        .collect();
-
-    // A value substituted in one language must be substituted in every
-    // language.
-    // Names that only select a wording are exempt: a language without the
+    // A value that one language puts into the text must reach the text of every language.
+    // Values that only select a wording are exempt: a language without the
     // distinction simply does not branch on them.
     for Analyzed {
         language,
@@ -503,10 +493,11 @@ fn lint_templates(
         analysis,
     } in &per_language
     {
-        for missing in substituted
+        let missing: BTreeSet<String> = per_language
             .iter()
-            .filter(|name| !analysis.substituted.contains(**name))
-        {
+            .flat_map(|other| other.analysis.missing_from(analysis))
+            .collect();
+        for missing in &missing {
             emit(
                 diagnostics,
                 allow,
@@ -538,11 +529,11 @@ fn lint_templates(
         analysis,
     } in &per_language
     {
-        for undeclared in analysis
-            .arguments
-            .iter()
-            .filter(|name| !declared.contains(name.as_str()))
-        {
+        let undeclared: BTreeSet<&str> = analysis
+            .arguments()
+            .filter(|name| !declared.contains(name))
+            .collect();
+        for undeclared in undeclared {
             emit(
                 diagnostics,
                 allow,
@@ -564,7 +555,11 @@ fn lint_templates(
     }
 
     // Report argument declarations that no language uses.
-    for unused in declared.iter().filter(|name| !used.contains(**name)) {
+    let is_used = |name: &str| {
+        let mut analyses = per_language.iter().map(|analyzed| &analyzed.analysis);
+        analyses.any(|analysis| analysis.may_use(name))
+    };
+    for unused in declared.iter().filter(|name| !is_used(name)) {
         emit(
             diagnostics,
             allow,
@@ -889,20 +884,256 @@ mod tests {
         );
     }
 
-    /// A field of an item is no argument, but a language that leaves it out still
-    /// loses a value.
+    /// Lints one key that has `templates` as its languages and declares `arguments`.
+    fn template_messages(templates: &[&str], arguments: &str) -> eyre::Result<Vec<String>> {
+        let languages = ["en", "de", "fr"].iter().zip(templates);
+        let languages: Vec<String> = languages
+            .map(|(language, template)| format!("{language} = '{template}'"))
+            .collect();
+        let raw = indoc::formatdoc! {"
+            [key]
+            {languages}
+            arguments = {{ {arguments} }}
+        ", languages = languages.join("\n")};
+        messages(&raw, &[])
+    }
+
+    /// A block parameter, `this` and a plain name reach the same value.
     #[test_util::test]
-    fn flags_item_field_missing_in_one_language() {
-        let raw = indoc::indoc! {r#"
-            [cart.lines]
-            en = "{{#each items}}{{label}}: {{price}}, {{/each}}"
-            de = "{{#each items}}{{label}}, {{/each}}"
-            arguments = { items = "any" }
-        "#};
-        assert_eq!(
-            messages(raw, &[])?,
-            ["placeholder `{{price}}` is missing from the `de` translation"]
-        );
+    fn languages_may_name_a_value_differently() {
+        for (arguments, templates) in [
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items as |i|}}{{i.price}}{{/each}}",
+                    "{{#each items}}{{price}}!{{/each}}",
+                    "{{#each items}}{{this.price}}{{/each}}",
+                ][..],
+            ),
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items as |price|}}{{this.price}}{{/each}}",
+                    "{{#each items as |t|}}{{t.price}}{{/each}}",
+                ],
+            ),
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items as |t|}}{{this.t}}{{/each}}",
+                    "{{#each items as |row|}}{{row.t}}{{/each}}",
+                ],
+            ),
+            (
+                r#"user = "any""#,
+                &[
+                    "{{#with user}}{{name}}{{/with}}",
+                    "{{#with user as |u|}}{{u.name}}{{/with}}",
+                    "{{user.name}}",
+                ],
+            ),
+            (
+                r#"teams = "any""#,
+                &[
+                    "{{#each teams}}{{#unless @first}} vs. {{/unless}}{{this}}{{/each}}",
+                    "{{teams.[0]}} gegen {{teams.[1]}}",
+                ],
+            ),
+            (
+                r#"groups = "any""#,
+                &[
+                    "{{#each groups}}{{#each items}}{{../label}}{{/each}}{{/each}}",
+                    "{{#each groups as |g|}}{{#each g.items}}{{g.label}}{{/each}}{{/each}}",
+                ],
+            ),
+        ] {
+            let messages = template_messages(templates, arguments)?;
+            assert!(messages.is_empty(), "{templates:?}: {messages:?}");
+        }
+    }
+
+    /// The body of a section is rendered for an item or with the arguments, so a name in it may
+    /// be the value that the other language names.
+    #[test_util::test]
+    fn sections_may_name_fields_or_arguments() {
+        for (arguments, templates) in [
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#items}}{{price}}{{/items}}",
+                    "{{#each items}}{{price}}{{/each}}",
+                ][..],
+            ),
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#items}}{{this}}{{/items}}",
+                    "{{#each items}}{{this}}{{/each}}",
+                ],
+            ),
+            (
+                r#"items = "any", title = "string""#,
+                &[
+                    "{{#items}}{{title}}{{/items}}",
+                    "{{#each items}}{{title}}{{/each}}",
+                ],
+            ),
+            (
+                r#"items = "any", title = "string""#,
+                &[
+                    "{{@root.title}} {{#items as |i|}}{{#each rows}}{{../title}}{{/each}}{{/items}}",
+                    "{{@root.title}} {{#items as |i|}}{{#each i.rows}}{{i.title}}{{/each}}{{/items}}",
+                ],
+            ),
+            (
+                r#"user = "any""#,
+                &[
+                    "{{#user}}Welcome back!{{else}}Welcome!{{/user}}",
+                    "{{#if user}}Willkommen zurück!{{else}}Willkommen!{{/if}}",
+                ],
+            ),
+            (
+                r#"premium = "boolean""#,
+                &["{{#premium}}Hello{{else}}Hello{{/premium}}"],
+            ),
+        ] {
+            let messages = template_messages(templates, arguments)?;
+            assert!(messages.is_empty(), "{templates:?}: {messages:?}");
+        }
+    }
+
+    /// What a helper of the application returns or renders its block with is unknown, so the
+    /// values that it is given may be those that the other language names.
+    #[test_util::test]
+    fn helpers_may_render_what_they_are_given() {
+        for (arguments, templates) in [
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each (sort items)}}{{price}}{{/each}}",
+                    "{{#each items}}{{price}}{{/each}}",
+                ][..],
+            ),
+            (
+                r#"items = "any""#,
+                &[
+                    r#"{{#each (pluck items "price")}}{{this}}{{/each}}"#,
+                    "{{#each items}}{{price}}{{/each}}",
+                ],
+            ),
+            (
+                r#"buyer = "any", seller = "any""#,
+                &[
+                    "{{#each (array buyer seller)}}{{name}} {{/each}}",
+                    "{{#with buyer}}{{name}} {{/with}}{{#with seller}}{{name}}{{/with}}",
+                ],
+            ),
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#list items as |item|}}{{item.price}}{{/list}}",
+                    "{{#each items}}{{price}}{{/each}}",
+                ],
+            ),
+            (
+                r#"user = "any", title = "string""#,
+                &[
+                    "{{#bold}}{{title}}{{/bold}} {{full_name user}}",
+                    "{{title}} {{user.last}} {{user.first}}",
+                ],
+            ),
+        ] {
+            let messages = template_messages(templates, arguments)?;
+            assert!(messages.is_empty(), "{templates:?}: {messages:?}");
+        }
+    }
+
+    /// A finding is made where the templates leave no other reading.
+    #[test_util::test]
+    fn flags_what_the_templates_establish() {
+        for (arguments, templates, want) in [
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items as |i|}}{{i.name}} {{i.price}}{{/each}}",
+                    "{{#each items}}{{name}}{{/each}}",
+                ][..],
+                &["placeholder `{{items.price}}` is missing from the `de` translation"][..],
+            ),
+            // The fields are missing whether the section is rendered for an item or not.
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#items}}{{name}} {{price}}{{/items}}",
+                    "{{#items}}{{name}}{{/items}}",
+                ],
+                &["placeholder `{{items.price}}` is missing from the `de` translation"],
+            ),
+            // An item that is put into the text says nothing about its fields.
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items}}{{#if price}}Price: {{price}}{{else}}{{this}}{{/if}}{{/each}}",
+                    "{{#each items}}{{#if price}}Preis{{else}}{{this}}{{/if}}{{/each}}",
+                ],
+                &["placeholder `{{items.price}}` is missing from the `de` translation"],
+            ),
+            (
+                r#"name = "string", title = "string""#,
+                &[
+                    "{{#name}}{{this}}{{/name}}, {{title}}",
+                    "{{#name}}{{this}}{{/name}}",
+                ],
+                &["placeholder `{{title}}` is missing from the `de` translation"],
+            ),
+            // An argument is not the field of the same name.
+            (
+                r#"price = "number", item = "any""#,
+                &[
+                    "List {{price}}, item {{item.price}}",
+                    "Artikel {{item.price}}",
+                ],
+                &["placeholder `{{price}}` is missing from the `de` translation"],
+            ),
+            (
+                r#"user = "any""#,
+                &["{{user.first}}", "{{user.last}}"],
+                &[
+                    "placeholder `{{user.first}}` is missing from the `de` translation",
+                    "placeholder `{{user.last}}` is missing from the `en` translation",
+                ],
+            ),
+            // The body of a section over a boolean is rendered with the arguments.
+            (
+                r#"premium = "boolean""#,
+                &["{{#premium}}{{nmea}}{{/premium}}"],
+                &["template uses `{{nmea}}` which is not declared in `arguments`"],
+            ),
+            // The body of a section over a string is rendered with the string.
+            (
+                r#"name = "string", title = "string""#,
+                &["{{#name}}Hello {{this}}{{/name}}"],
+                &["argument `title` is declared but never used"],
+            ),
+            // A block with parameters calls a helper, even one named like an argument.
+            (
+                r#"show = "boolean", label = "string""#,
+                &["{{#show text=label}}Hello{{/show}}"],
+                &["argument `show` is declared but never used"],
+            ),
+            // The field of a helper's result is no use of the argument with its name.
+            (
+                r#"items = "any", price = "number""#,
+                &["{{#each (sort items)}}{{price}}{{/each}}"],
+                &["argument `price` is declared but never used"],
+            ),
+        ] {
+            sim_assert_eq!(
+                have: template_messages(templates, arguments)?,
+                want: want,
+                "{templates:?}"
+            );
+        }
     }
 
     #[test_util::test]

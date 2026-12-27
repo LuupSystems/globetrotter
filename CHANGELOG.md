@@ -7,6 +7,9 @@
 - **In Typst documents, braces that do not match are an error**, as in Handlebars. `{{name}}}` printed the extra brace.
 - **In Typst documents, a string or bracketed segment that ends in a backslash is an error**, since the backslash escapes the closing quote or bracket.
 - **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
+- **`lint` understands Handlebars sections**, such as `{{#items}}{{price}}{{/items}}`. The argument is no longer reported as unused, nor the fields of its items as undeclared.
+- **`lint` compares the fields of arguments and items between languages, however they are written.** `{{i.price}}` with a block parameter and `{{price}}` are the same value, and one that a language leaves out is reported by its path, such as `items.price`.
+- **`lint` reports only what the templates establish.** What a helper of the application makes of a value that it is given is unknown, so a name in the block of `{{#list items}}` is no longer reported as undeclared.
 
 ## v0.1.0
 

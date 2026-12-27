@@ -153,7 +153,7 @@ fn validate_translation(
         && translation.is_template()
     {
         for (language, value) in &translation.language {
-            if let Err(error) = analyzer.analyze(value.as_ref()) {
+            if let Err(error) = analyzer.analyze(value.as_ref(), &translation.arguments) {
                 diagnostics.push(
                     Diagnostic::error()
                         .with_message(format!("`{}` template fails to compile", language.code()))
