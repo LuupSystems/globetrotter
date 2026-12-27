@@ -1,10 +1,15 @@
 //! Template analysis for linting.
 //!
-//! A lint needs to know what a template does with each name it references.
-//! Whether it is an argument of the key, or a field of an item that the template
-//! iterates over, decides which names have to be declared.
-//! Whether the value reaches the output, or only selects a wording, decides which
-//! names every language of a key must share.
+//! A lint needs to know which value each name in a template refers to, and what the template
+//! does with it.
+//! The value decides which names have to be declared: an argument of the key has to be, a
+//! field of an item that the template iterates over does not.
+//! Whether the value reaches the output, or only selects a wording, decides which values every
+//! language of a key must share.
+//!
+//! A template does not always settle which value a name refers to.
+//! The [`Analysis`] then keeps every value that it may be, and a lint makes only the claims
+//! that hold for all of them.
 //!
 //! The analysis result is engine-independent; producing it is not.
 //! Each supported engine has a submodule that walks that engine's own syntax
@@ -20,18 +25,122 @@ use std::collections::BTreeSet;
 /// How a template uses the names it references.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Analysis {
-    /// Names of the key's arguments, whichever way the template uses them.
-    pub arguments: BTreeSet<String>,
-    /// Values that reach the output: interpolated, passed to a helper, or iterated.
-    /// A field is named by its path from the argument, such as `items.price`, whichever way
-    /// the template reaches it, and the values that it is a part of are listed too.
-    /// Every language of a key must reference these.
-    /// A name that only selects a wording, such as the parameter of a conditional
-    /// block, is not one of them: a language without the distinction may leave it out.
-    pub substituted: BTreeSet<String>,
+    /// The names that the template references, each as what it may refer to.
+    pub references: BTreeSet<Reference>,
     /// Conditions whose two branches are identical and therefore have no
     /// effect, as written in the template (`{{#if my_condition}}`).
     pub dead_conditions: Vec<String>,
+}
+
+impl Analysis {
+    /// The arguments of the key that the template uses for certain.
+    ///
+    /// A name that may refer to several values is no certain use of any of them.
+    pub fn arguments(&self) -> impl Iterator<Item = &str> {
+        self.references
+            .iter()
+            .filter_map(|reference| match reference.values.as_slice() {
+                [value] if value.origin == Origin::Arguments => value.names.first(),
+                _ => None,
+            })
+            .map(String::as_str)
+    }
+
+    /// Whether a name in the template may refer to `argument`, to a part of it, or to all
+    /// arguments at once.
+    #[must_use]
+    pub fn may_use(&self, argument: &str) -> bool {
+        let mut values = self
+            .references
+            .iter()
+            .flat_map(|reference| &reference.values);
+        values.any(|value| {
+            let is_argument = value.names.first().is_none_or(|first| first == argument);
+            value.origin == Origin::Arguments && is_argument
+        })
+    }
+
+    /// The values that this template puts into the text for certain and that `other` cannot,
+    /// each as the path that leads to it from the arguments, such as `items.price`.
+    ///
+    /// A name that may refer to several values is reported as the first of them, and only if
+    /// `other` can put none of them into its text.
+    pub fn missing_from(&self, other: &Self) -> impl Iterator<Item = String> {
+        self.references
+            .iter()
+            .filter(|reference| reference.role == Role::Substituted)
+            .filter(|reference| {
+                let mut values = reference.values.iter();
+                values.all(|value| value.origin == Origin::Arguments && !other.may_render(value))
+            })
+            .filter_map(|reference| reference.values.first())
+            .map(|value| match value.names.as_slice() {
+                [] => "this".to_string(),
+                names => names.join("."),
+            })
+    }
+
+    /// Whether the template may put `value`, which comes from the arguments, into its text,
+    /// or a part of it, or a value that it is a part of.
+    fn may_render(&self, value: &Value) -> bool {
+        let mut rendered = self
+            .references
+            .iter()
+            .filter(|reference| reference.role != Role::Control)
+            .flat_map(|reference| &reference.values);
+        rendered.any(|own| match own.origin {
+            Origin::Arguments => {
+                own.names.starts_with(&value.names) || value.names.starts_with(&own.names)
+            }
+            // An unknown value can be any value that has the fields named on it.
+            Origin::Unknown => !own.names.is_empty() && value.names.ends_with(&own.names),
+        })
+    }
+}
+
+/// A name in a template, as what it may refer to and what the template does with that.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Reference {
+    /// What the template does with the value.
+    pub role: Role,
+    /// The values that the name may refer to, never none.
+    ///
+    /// They are several where the arguments that the template is rendered with decide.
+    /// The one in the innermost block comes first.
+    pub values: Vec<Value>,
+}
+
+/// What a template does with a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    /// The value reaches the text: it is interpolated, or passed to a helper whose result is.
+    Substituted,
+    /// The value is passed to a helper that renders a block or returns the value of one.
+    /// The value, a part of it or nothing of it may reach the text.
+    Passed,
+    /// The value selects a wording or repeats one, as the parameter of `if` or `each` does.
+    /// It is no part of the text, so a language without the distinction may leave it out.
+    Control,
+}
+
+/// A value that a template refers to, as the names that lead to it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Value {
+    /// Where the names start.
+    pub origin: Origin,
+    /// The names of the fields from there, such as `items` and `price` for `items.price`.
+    /// The items of a list share the names of the list.
+    pub names: Vec<String>,
+}
+
+/// Where the names of a [`Value`] start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Origin {
+    /// The arguments of the key.
+    Arguments,
+    /// A value that the template does not determine, such as what a helper of the
+    /// application returns or renders its block with.
+    Unknown,
 }
 
 /// A template that its engine refuses to compile.
