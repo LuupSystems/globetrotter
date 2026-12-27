@@ -104,7 +104,8 @@ fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Resul
         }
         "attribute_value"
             if matches!(dialect, Dialect::Vue | Dialect::Html)
-                && is_expression_attribute(node, source)? =>
+                && (is_expression_attribute(node, source)?
+                    || (dialect == Dialect::Html && text(node, source)?.contains("{{"))) =>
         {
             Some(if dialect == Dialect::Html {
                 Dialect::AngularExpression
@@ -197,7 +198,9 @@ fn parse_attribute(
     references: &mut References,
 ) -> io::Result<()> {
     let name = ancestor_attribute_name(node, source)?.unwrap_or("title");
-    let prefix = if dialect == Dialect::AngularExpression {
+    let angular_binding =
+        dialect == Dialect::AngularExpression && is_expression_attribute(node, source)?;
+    let prefix = if angular_binding {
         format!("<p {name}=\"")
     } else {
         "(".to_owned()
@@ -205,14 +208,17 @@ fn parse_attribute(
     // Vue passes the slot's props to parameters, which can have defaults.
     let is_slot = dialect == Dialect::Typescript
         && (name.starts_with('#') || name == "v-slot" || name.starts_with("v-slot:"));
-    let suffix = if dialect == Dialect::AngularExpression {
+    let suffix = if angular_binding {
         "\"></p>"
     } else if is_slot {
         ") => 0"
     } else {
         ")"
     };
-    let (prefix, suffix) = if name.starts_with('@') || name.starts_with("v-on:") {
+    let (prefix, suffix) = if (dialect == Dialect::AngularExpression && !angular_binding)
+        || name.starts_with('@')
+        || name.starts_with("v-on:")
+    {
         ("", "")
     } else {
         (prefix.as_str(), suffix)
@@ -491,20 +497,12 @@ fn script_dialect(
     }
 }
 
-/// What an HTML parser does not read as markup, from its beginning to its end.
-const RAW_TEXT: &[(&str, &str)] = &[
-    ("<!--", "-->"),
-    ("<script>", "</script>"),
-    ("<script ", "</script>"),
-    ("<style>", "</style>"),
-    ("<style ", "</style>"),
-];
-
 /// Reads the expressions in the text of an Angular template and returns the source with blanks
 /// in their place.
 ///
 /// They have to be recognized before the HTML is parsed, since a `<` in an expression begins a
 /// tag to an HTML parser.
+/// Expressions in attributes are left to that parser.
 pub(super) fn visit_angular_text(
     source: &str,
     functions: &[String],
@@ -512,69 +510,71 @@ pub(super) fn visit_angular_text(
 ) -> io::Result<String> {
     let mut html = source.to_owned();
     let mut remaining = source;
-    while let Some(start) = remaining.find(['<', '{', '@']) {
-        let (_, candidate) = remaining.split_at(start);
-        let offset = source.len() - candidate.len();
-        let raw_text = RAW_TEXT
-            .iter()
-            .find(|(open, _)| candidate.starts_with(open));
+    while let Some(index) = remaining.find(['<', '{', '@']) {
+        let (_, template) = remaining.split_at(index);
+        let offset = source.len() - template.len();
         let mut end = 1;
-        if let Some((_, close)) = raw_text {
-            end = candidate.find(close).unwrap_or(end);
-        } else if let Some(expression) = angular_expression(candidate) {
-            let raw = candidate.get(expression.range.clone()).unwrap_or("");
-            let start = offset + expression.range.start;
-            let AngularExpression { prefix, suffix, .. } = expression;
+        if let Some(expression) = angular_expression(template) {
+            let AngularExpression {
+                start,
+                text,
+                prefix,
+                suffix,
+            } = expression;
+            end = start + text.len();
             merge_expression(
-                &AttributeSource::new(raw, start, prefix, suffix, true),
+                &AttributeSource::new(text, offset + start, prefix, suffix, true),
                 Dialect::AngularExpression,
                 functions,
                 references,
             )?;
-            html.replace_range(start..start + raw.len(), &" ".repeat(raw.len()));
-            end = expression.range.end;
-        } else if candidate.starts_with("{{") {
+            html.replace_range(offset + start..offset + end, &" ".repeat(text.len()));
+        } else if begins_tag(template) {
+            end = tag_end(template).unwrap_or(end);
+        } else if template.starts_with("{{") {
             references.add_syntax_error(Some(offset));
         }
-        (_, remaining) = candidate.split_at(end);
+        (_, remaining) = template.split_at(end);
     }
     Ok(html)
 }
 
 /// An expression in the text of an Angular template.
-struct AngularExpression {
-    range: std::ops::Range<usize>,
+struct AngularExpression<'a> {
+    start: usize,
+    text: &'a str,
     /// What the grammar needs around the text to read it on its own.
     prefix: &'static str,
     suffix: &'static str,
 }
 
-/// Returns the expression of the interpolation, the `@let` or the control flow block that `text`
-/// begins with.
-fn angular_expression(text: &str) -> Option<AngularExpression> {
-    if let Some(interpolation) = text.strip_prefix("{{") {
-        let end = "{{".len() + expression_end(interpolation, '}')? + "}}".len();
-        return text
-            .get(..end)?
-            .ends_with("}}")
-            .then_some(AngularExpression {
-                range: 0..end,
-                prefix: "",
-                suffix: "",
-            });
-    }
-    let block = text.strip_prefix('@')?;
-    if block.starts_with("let ") {
-        return Some(AngularExpression {
-            range: 0..text.len() - block.len() + expression_end(block, ';')? + 1,
+/// Returns the expression of the interpolation, the `@let` or the control flow block that
+/// `template` begins with.
+/// It ends where it does for Angular.
+fn angular_expression(template: &str) -> Option<AngularExpression<'_>> {
+    let interpolation_or_let = |end| {
+        Some(AngularExpression {
+            start: 0,
+            text: template.get(..end)?,
             prefix: "",
             suffix: "",
-        });
+        })
+    };
+    if template.starts_with("{{") {
+        let mut tags = template.match_indices('<').map(|(index, _)| index);
+        let tag = tags.find(|&index| template.get(index..).is_some_and(begins_tag));
+        let text = template.get(..tag.unwrap_or(template.len()))?;
+        return interpolation_or_let(expression_end(text, "}}")?);
     }
-    // The grammar reads every value as the condition of an `@if`, but some only there.
+    if template.starts_with("@let ") {
+        return interpolation_or_let(expression_end(template, ";")?);
+    }
+
+    let block = template.strip_prefix('@')?;
+    let block = block.strip_prefix("else").map_or(block, str::trim_start);
+    // The grammar reads every expression as the condition of an `@if`, but not as other values.
     let blocks = [
         ("if", "@if "),
-        ("else if", "@if "),
         ("switch", "@if "),
         ("case", "@if "),
         ("for", "@for "),
@@ -583,21 +583,23 @@ fn angular_expression(text: &str) -> Option<AngularExpression> {
         let head = block.strip_prefix(name)?.trim_start();
         head.starts_with('(').then_some((head, *prefix))
     })?;
-    let end = 1 + expression_end(head.get(1..)?, ')')? + 1;
-    let start = text.len() - head.len();
-    let is_block = head.get(end..)?.trim_start().starts_with('{');
-    is_block.then_some(AngularExpression {
-        range: start..start + end,
-        prefix,
-        suffix: " {}",
-    })
+    let (text, body) = head.split_at(expression_end(head, ")")?);
+    body.trim_start()
+        .starts_with('{')
+        .then_some(AngularExpression {
+            start: template.len() - head.len(),
+            text,
+            prefix,
+            suffix: " {}",
+        })
 }
 
-/// Returns where the first `end` is that is in no string and no brackets of the expression.
-fn expression_end(expression: &str, end: char) -> Option<usize> {
+/// Returns the end of the first `close` in `text` that is in no string.
+/// A closing parenthesis is the one that belongs to the first opening one.
+fn expression_end(text: &str, close: &str) -> Option<usize> {
     let mut depth = 0_usize;
     let mut quote = None;
-    let mut characters = expression.char_indices();
+    let mut characters = text.char_indices();
     while let Some((index, character)) = characters.next() {
         if let Some(open) = quote {
             if character == '\\' {
@@ -609,13 +611,43 @@ fn expression_end(expression: &str, end: char) -> Option<usize> {
         }
         match character {
             '\'' | '"' | '`' => quote = Some(character),
-            _ if depth == 0 && character == end => return Some(index),
-            '(' | '[' | '{' => depth += 1,
-            ')' | ']' | '}' => depth = depth.checked_sub(1)?,
+            '(' => depth += 1,
+            ')' if depth > 1 => depth -= 1,
+            _ if text.get(index..)?.starts_with(close) => return Some(index + close.len()),
             _ => {}
         }
     }
     None
+}
+
+/// Whether `markup` begins with a tag or a comment, unlike the `<` of a comparison.
+fn begins_tag(markup: &str) -> bool {
+    markup.strip_prefix('<').is_some_and(|name| {
+        name.starts_with(|first: char| first.is_ascii_alphabetic() || matches!(first, '/' | '!'))
+    })
+}
+
+/// Returns the end of the tag or comment that `markup` begins with.
+/// The text of a script or a style belongs to its tag.
+fn tag_end(markup: &str) -> Option<usize> {
+    if markup.starts_with("<!--") {
+        return markup.find("-->");
+    }
+    let end = expression_end(markup, ">")?;
+    let (tag, content) = markup.split_at(end);
+    let name = tag.split(['<', '>']).nth(1)?.split_whitespace().next()?;
+    if !["script", "style"]
+        .iter()
+        .any(|raw| name.eq_ignore_ascii_case(raw))
+    {
+        return Some(end);
+    }
+    let mut tags = content.match_indices("</");
+    let close = tags.find_map(|(index, open)| {
+        let closing = content.get(index + open.len()..)?.get(..name.len())?;
+        closing.eq_ignore_ascii_case(name).then_some(index)
+    });
+    Some(end + close?)
 }
 
 fn is_expression_attribute(node: Node<'_>, source: &str) -> io::Result<bool> {

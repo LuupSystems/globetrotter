@@ -92,6 +92,12 @@ fn syntax_errors_do_not_end_the_scan() {
         ("page.astro", "<p>{", "a b", "}{t('app.live')}</p>"),
         ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
         ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
+        (
+            "app.html",
+            "<p>",
+            "{{ name",
+            "</p><p>{{ t('app.live') }}</p>",
+        ),
         ("app.html", "@if (", "a b", ") { {{ t('app.live') }} }"),
     ] {
         let source = format!("{before}{error}{after}");
@@ -665,11 +671,14 @@ fn collects_the_called_functions() {
 #[test_util::test]
 fn angular_expressions_are_read_before_the_html() {
     for source in [
-        "<p>{{ count > 0 && a<b ? t('app.live') : '' }}</p>",
-        r#"<p title="{{ a > b ? t('app.live') : '' }}"></p>"#,
+        "<p>{{ count > 0 ? t('app.live') : '' }}</p>",
+        "<p>{{ count < 1 ? t('app.live') : '' }}</p>",
+        "<p>{{ user && t('app.live') }}</p>",
+        "<p>{{ /[)]/.test(t('app.live')) }}</p>",
+        "<p data-example=\"<script>\">{{ t('app.live') }}</p>",
         "@let label = a < b ? t('app.live') : '';",
         "@if (a<b && t('app.live'); as text) { <p>}</p> }",
-        "@if (a) { } @else if (t('app.live')) { }",
+        "@if (a) { } @else  if (t('app.live')) { }",
         "@switch (t('app.live')) { @default { } }",
         "@switch (kind) { @case (t('app.live')) { } }",
         "@for (label of [t('app.live')]; track label; let i = $index) { }",
@@ -698,7 +707,8 @@ fn text_that_looks_like_angular_holds_no_keys() {
         "<p>Mail me@if.example (t('app.text')) { now }</p>",
         "<p>@if (t('app.text')) is a block</p>",
         "<!-- @if (t('app.text')) { {{ t('app.text') }} } -->",
-        "<style>@media (min-width: 1px) { a { content: 'app.text'; } }</style>",
+        r#"<style>a { content: "@if (t('app.text')) {}"; }</style>"#,
+        "<SCRIPT\ntype=\"text/x-template\">{{ t('app.text') }}</script >",
     ] {
         let references = scan(Path::new("page.html"), source, &["t".into()])?;
         assert!(references.literals.is_empty(), "{source}");
@@ -743,7 +753,10 @@ fn framework_attribute_contexts_keep_executable_expressions() {
             "app.html",
             r#"<p (click)="doSomething(); t('app.live')"></p>"#,
         ),
-        ("app.html", r#"<p title="{{ t('app.live') }}"></p>"#),
+        (
+            "app.html",
+            r#"<p title="{{ a > b ? t('app.live') : '' }}"></p>"#,
+        ),
         ("app.html", r#"<p [title]="t(&quot;app.live&quot;)"></p>"#),
         (
             "component.astro",
