@@ -40,9 +40,10 @@ says so. Handlebars is the only engine with template analysis today.
 
 A value is known by the path that leads to it from the arguments, however a template writes it:
 `{{#each items as |item|}}{{item.price}}{{/each}}` and `{{#each items}}{{price}}{{/each}}` both
-substitute `items.price`. A finding is only made where the templates leave no other reading. What
-one of the application's helpers makes of a value is unknown, so in the block of a helper that is
-given one, such as `{{#list items}}`, no name is reported as undeclared or missing.
+substitute `items.price`, and so does `{{items.[0].price}}`: the items of a list are not told apart.
+A finding is only made where the templates leave no other reading. What one of the application's
+helpers makes of a value is unknown, so in the block of a helper that is given one, such as
+`{{#list items}}`, no name is reported as undeclared or missing.
 
 Most findings are warnings, and `--strict` turns them into errors. The config's `strict` applies to
 generation only.

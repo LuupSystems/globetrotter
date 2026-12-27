@@ -933,6 +933,13 @@ mod tests {
                 ],
             ),
             (
+                r#"teams = "any""#,
+                &[
+                    "{{#each teams}}{{#unless @first}} vs. {{/unless}}{{this}}{{/each}}",
+                    "{{teams.[0]}} gegen {{teams.[1]}}",
+                ],
+            ),
+            (
                 r#"groups = "any""#,
                 &[
                     "{{#each groups}}{{#each items}}{{../label}}{{/each}}{{/each}}",
@@ -1101,14 +1108,6 @@ mod tests {
                 r#"premium = "boolean""#,
                 &["{{#premium}}{{nmea}}{{/premium}}"],
                 &["template uses `{{nmea}}` which is not declared in `arguments`"],
-            ),
-            (
-                r#"range = "any""#,
-                &[
-                    "From {{range.[0]}} to {{range.[1]}}",
-                    "Von {{range.[0]}} bis {{range.[0]}}",
-                ],
-                &["placeholder `{{range.1}}` is missing from the `de` translation"],
             ),
             // The body of a section over a string is rendered with the string.
             (
