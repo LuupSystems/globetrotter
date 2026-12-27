@@ -33,7 +33,6 @@
 // What is around a tag that has a line for itself.
 #let line-start-pattern = regex("(?:^|\n)[ \t]*$")
 #let line-end-pattern = regex("^[ \t]*(?:\r?\n|$)")
-#let whitespace-control-pattern = regex("^\\{+~|~\\}+$")
 
 #let fail(key, message) = panic("globetrotter: key " + repr(key) + ": " + message)
 
@@ -56,12 +55,15 @@
       fail(key, "escaped mustache \"\\{{\" is not supported")
     }
     let tail = rest.slice(open)
+    // `{{!--}}` is a whole comment, so the dashes that open one can also close it.
     let (opener, closer) = if tail.starts-with("{{!--") {
-      ("{{!--", regex("--~?\\}\\}"))
+      ("{{!", regex("--~?\\}\\}"))
+    } else if tail.starts-with("{{!") {
+      ("{{!", regex("~?\\}\\}"))
     } else if tail.starts-with("{{{") {
-      ("{{{", "}}}")
+      ("{{{", regex("\\}~?\\}\\}"))
     } else {
-      ("{{", "}}")
+      ("{{", regex("~?\\}\\}"))
     }
     let body = tail.slice(opener.len())
     let close = body.match(closer)
@@ -71,13 +73,13 @@
     let inner = body.slice(0, close.start)
     let construct = opener + inner + close.text
     // Whitespace control changes the text around a tag, so not even a comment may ignore it.
-    if construct.match(whitespace-control-pattern) != none {
+    if inner.starts-with("~") or close.text.contains("~") {
       fail(key, "unsupported construct " + repr(construct))
     }
     let before = source.slice(0, source.len() - tail.len())
     rest = body.slice(close.end)
     let value = inner.trim()
-    let is-comment = opener == "{{!--" or (opener == "{{" and inner.starts-with("!"))
+    let is-comment = opener == "{{!"
     let is-block = opener == "{{" and (value == "else" or value.starts-with(regex("[#/]")))
     if is-comment or is-block {
       let line-end = rest.match(line-end-pattern)

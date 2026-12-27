@@ -40,8 +40,8 @@ de = "{{#if value}}ja{{else}}nein{{/if}}"
 arguments = { value = "any" }
 
 [comment]
-en = "a{{! a note }}b{{!-- {{name}} }} --}}c {{name}}"
-de = "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c {{name}}"
+en = "a{{! a note }}b{{!-- {{name}} }} --}}c{{!--}} {{name}}"
+de = "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c{{!--}} {{name}}"
 arguments = { name = "string" }
 
 # A block tag or comment with a line for itself takes the whole line.

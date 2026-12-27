@@ -37,7 +37,7 @@
   assert.eq(t("truthy", value: value), "yes", message: repr(value))
 }
 
-// Comments, including long comments that contain mustaches
+// Comments, including an empty one and long ones that contain mustaches
 #assert.eq(t("comment", name: "Ada"), "abc Ada")
 
 // A block tag or comment with a line for itself takes the whole line, as in Handlebars

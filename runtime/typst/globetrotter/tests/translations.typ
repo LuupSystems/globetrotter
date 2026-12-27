@@ -43,7 +43,7 @@
   "en": (
     "cart.items": "{{count}} {{pluralize \"item\" count}}",
     "choice": "{{#if enabled}}on{{else}}off{{/if}}",
-    "comment": "a{{! a note }}b{{!-- {{name}} }} --}}c {{name}}",
+    "comment": "a{{! a note }}b{{!-- {{name}} }} --}}c{{!--}} {{name}}",
     "field": "{{user.name}} ({{user.[home town]}})",
     "greeting": "Hello {{name}}!",
     "helper-bare": "{{today}} for {{name}}",
@@ -60,7 +60,7 @@
   "de": (
     "cart.items": "{{count}} Artikel",
     "choice": "{{#if enabled}}an{{else}}aus{{/if}}",
-    "comment": "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c {{name}}",
+    "comment": "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c{{!--}} {{name}}",
     "field": "{{user.name}} ({{user.[home town]}})",
     "greeting": "Hallo {{ name }}!",
     "helper-bare": "{{today}} für {{name}}",

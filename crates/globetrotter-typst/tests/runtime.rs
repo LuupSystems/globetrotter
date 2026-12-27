@@ -164,6 +164,10 @@ const FAILURES: &[(&str, &str)] = &[
         r#"unsupported construct "{{x~}}""#,
     ),
     (
+        r#"#template("{{{x}~}}")"#,
+        r#"unsupported construct "{{{x}~}}""#,
+    ),
+    (
         r#"#template("{{x ~ }}")"#,
         r#"unsupported path in "{{x ~ }}""#,
     ),

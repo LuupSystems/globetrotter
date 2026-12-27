@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **In Typst documents, whitespace control in a comment is an error**, as in every other tag. `{{! note ~}}` was accepted, and `{{!-- note --~}}` dropped the text up to the next comment.
+- **In Typst documents, whitespace control in a comment is an error**, as in every other tag. `{{! note ~}}` was accepted.
+- **In Typst documents, `{{!--}}` and `{{!-- note --~}}` no longer drop the text up to the next comment.**
 - **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
 
 ## v0.1.0
