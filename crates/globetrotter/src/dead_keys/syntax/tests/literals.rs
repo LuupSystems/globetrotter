@@ -79,10 +79,10 @@ fn php_braced_dollar_interpolation_is_dynamic_but_escaped_dollars_are_static() {
 #[test_util::test]
 fn cpp_strings_and_macros_hold_keys() {
     for source in [
-        r#"auto key = "app.live";"#,
         r#"auto key = u8"app." "live";"#,
         r#"auto key = R"x(app.live)x";"#,
-        r#"#define KEY "app.live""#,
+        r#"#define KEY "app.live" // The title"#,
+        r#"#define SHOW(name) show(#name, "app.live")"#,
         indoc::indoc! {r#"
             #define TITLE(size) \
                 show(t("app.live"), size)
@@ -94,7 +94,7 @@ fn cpp_strings_and_macros_hold_keys() {
     }
 }
 
-/// The key of a C++ call can only be read if no macro is a part of it.
+/// A C++ call has a key if its first argument is a literal, without a macro that adds to it.
 #[test_util::test]
 fn cpp_calls_are_recognized() {
     let functions = ["t".to_owned()];
@@ -103,7 +103,7 @@ fn cpp_calls_are_recognized() {
         r#"auto text = i18n::t("app.live");"#,
         r#"auto text = texts.t("app.live");"#,
         r#"auto text = texts->t("app.live", 3);"#,
-        r#"#define TEXT t("app.live")"#,
+        r#"#define TEXT t(/* key */ "app.live")"#,
         // A test framework's macro is a syntax error to the parser, but what is in it is not.
         r#"TEST_CASE("texts") { CHECK(t("app.live") == "Live"); }"#,
     ] {
@@ -127,6 +127,7 @@ fn cpp_calls_are_recognized() {
         r#"auto text = t("app." SUFFIX);"#,
         r#"auto text = t(PREFIX "live");"#,
         "auto text = t(KEY);",
+        r#"#pragma t("app.live")"#,
     ] {
         let references = scan(Path::new("app.cpp"), source, &functions)?;
         assert_eq!(references.calls, Vec::new(), "{source}");

@@ -221,11 +221,14 @@ pub(crate) fn scan_config(
                 path.display()
             )));
         }
-        // Old C and C++ files are often in another encoding, which only matters in their comments.
+        // Old C and C++ files are often in another encoding, mostly because of a comment.
         let content = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
         let references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
-        if let Some(offset) = references.syntax_error {
+        let unread = references
+            .syntax_error
+            .or_else(|| content.find(char::REPLACEMENT_CHARACTER));
+        if let Some(offset) = unread {
             syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
         }
         literals.extend(

@@ -3,7 +3,7 @@
 use super::GeneratedName;
 use super::source::{CallReference, Dialect, DynamicReference, References};
 use literals::{constructs_string, first_interpolation, literal, literal_prefix};
-use web::visit_template;
+use web::{AttributeSource, merge_expression, visit_template};
 
 mod angular;
 mod calls;
@@ -215,13 +215,8 @@ fn visit(
     if dialect.is_web_template() {
         return visit_template(node, source, dialect, functions, references);
     }
-    if dialect == Dialect::Cpp && node.kind() == "preproc_arg" {
-        // The grammar leaves the text of a macro alone, which can be a key.
-        // It is only a piece of code, so it says nothing about the syntax of the file.
-        let syntax_error = references.syntax_error;
-        parse_region(source, dialect, Some(node.range()), functions, references)?;
-        references.syntax_error = syntax_error;
-        return Ok(());
+    if dialect == Dialect::Cpp && matches!(node.kind(), "preproc_def" | "preproc_function_def") {
+        return visit_macro(node, source, functions, references);
     }
 
     // With a syntax error in it, a call may have another key or other arguments than it seems to.
@@ -276,6 +271,35 @@ fn visit(
     Ok(())
 }
 
+/// Reads the text of a `#define`, which the C++ grammar leaves alone and ends at a comment.
+fn visit_macro(
+    definition: Node<'_>,
+    source: &str,
+    functions: &[String],
+    references: &mut References,
+) -> io::Result<()> {
+    let Some(value) = definition.child_by_field_name("value") else {
+        return Ok(());
+    };
+    // A backslash continues the macro on the next line.
+    let rest = source.get(value.start_byte()..).unwrap_or("");
+    let mut end = 0;
+    for line in rest.split_inclusive('\n') {
+        end += line.len();
+        if !line.trim_end().ends_with('\\') {
+            break;
+        }
+    }
+    // `#` and `##` are for the preprocessor and no part of the code.
+    let text = rest.get(..end).unwrap_or(rest).replace('#', " ");
+    // The text is only a piece of code, so it says nothing about the syntax of the file.
+    let syntax_error = references.syntax_error;
+    let text = AttributeSource::new(&text, value.start_byte(), "", "", false);
+    merge_expression(&text, Dialect::Cpp, functions, references)?;
+    references.syntax_error = syntax_error;
+    Ok(())
+}
+
 fn rust_identifier(node: Node<'_>, source: &str) -> io::Result<Option<String>> {
     let node = unwrap_expression(node);
     match node.kind() {
@@ -327,11 +351,11 @@ fn callee(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<S
         callee = format!("{}.{callee}", text(object, source)?);
     }
     let callee: String = callee.chars().filter(|c| !c.is_whitespace()).collect();
-    Ok(Some(callee.replace("?.", ".").replace("->", ".")))
+    Ok(Some(callee.replace("?.", ".")))
 }
 
 fn last_member(callee: &str) -> &str {
-    callee.rsplit(['.', ':']).next().unwrap_or(callee)
+    callee.rsplit(['.', ':', '>']).next().unwrap_or(callee)
 }
 
 fn translation_argument<'a>(
