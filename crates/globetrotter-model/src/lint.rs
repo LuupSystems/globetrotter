@@ -484,9 +484,9 @@ fn lint_templates(
     let allow = &translation.allow;
     let per_language = analyze_templates(translation, analyzer, diagnostics);
 
-    let used: BTreeSet<String> = per_language
+    let used: BTreeSet<&str> = per_language
         .iter()
-        .flat_map(|analyzed| analyzed.analysis.variables())
+        .flat_map(|analyzed| analyzed.analysis.arguments.iter().map(String::as_str))
         .collect();
     let substituted: BTreeSet<&str> = per_language
         .iter()
@@ -539,7 +539,7 @@ fn lint_templates(
     } in &per_language
     {
         for undeclared in analysis
-            .variables()
+            .arguments
             .iter()
             .filter(|name| !declared.contains(name.as_str()))
         {
@@ -886,6 +886,22 @@ mod tests {
             msgs.iter()
                 .any(|m| m == "template uses `{{name}}` which is not declared in `arguments`"),
             "{msgs:?}"
+        );
+    }
+
+    /// A field of an item is no argument, but a language that leaves it out still
+    /// loses a value.
+    #[test_util::test]
+    fn flags_item_field_missing_in_one_language() {
+        let raw = indoc::indoc! {r#"
+            [cart.lines]
+            en = "{{#each items}}{{label}}: {{price}}, {{/each}}"
+            de = "{{#each items}}{{label}}, {{/each}}"
+            arguments = { items = "any" }
+        "#};
+        assert_eq!(
+            messages(raw, &[])?,
+            ["placeholder `{{price}}` is missing from the `de` translation"]
         );
     }
 
