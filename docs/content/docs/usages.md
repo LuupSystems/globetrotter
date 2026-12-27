@@ -67,8 +67,8 @@ Exclude generated or vendored files with an ignore rule.
 
 A syntax error in a source file does not stop the scan, since the bundled grammars do not know all
 valid syntax either. The scan reads on behind the error, but does not check a call that contains
-one. When a key is reported as unused, a note names the files with syntax errors, where the key may
-still be used.
+one outside of a type. When a key is reported as unused, a note names the files with syntax errors,
+where the key may still be used.
 
 ## Find unused keys
 

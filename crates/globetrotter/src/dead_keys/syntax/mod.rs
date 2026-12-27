@@ -80,24 +80,44 @@ fn parse_region(
     let tree = parser
         .parse(source, None)
         .ok_or_else(|| io::Error::other("source parsing was cancelled"))?;
-    references.add_syntax_error(syntax_error(tree.root_node(), source, dialect));
+    references.add_syntax_error(first_syntax_error(tree.root_node()));
     // Included ranges keep every candidate's offsets in the original file,
     // including calls inside script blocks and template attributes.
     visit(tree.root_node(), source, dialect, functions, references)
 }
 
-/// Returns where the first syntax error in `node` is that can hide a reference.
-/// One in a type, for example, cannot.
-fn syntax_error(node: Node<'_>, source: &str, dialect: Dialect) -> Option<usize> {
-    if !node.has_error() || is_non_runtime(node, source, dialect) {
+/// Returns where the first syntax error in `node` is, which tells whether a file was read
+/// completely.
+///
+/// An error counts wherever it is, also in what the walk skips, such as a type.
+/// A parser that has lost its way puts code there: it reads both sides of a merge conflict
+/// as the type arguments of an assertion.
+fn first_syntax_error(node: Node<'_>) -> Option<usize> {
+    if !node.has_error() {
         return None;
     }
     if node.is_error() || node.is_missing() {
         return Some(node.start_byte());
     }
     let mut cursor = node.walk();
-    node.children(&mut cursor)
-        .find_map(|child| syntax_error(child, source, dialect))
+    node.children(&mut cursor).find_map(first_syntax_error)
+}
+
+/// Returns whether the walk reads no syntax error in `node`, which tells whether a call is
+/// what it seems to be.
+///
+/// An error in what the walk skips, such as a type, changes neither the key nor the arguments
+/// of the call around it.
+fn is_intact(node: Node<'_>, source: &str, dialect: Dialect) -> bool {
+    if !node.has_error() || is_non_runtime(node, source, dialect) {
+        return true;
+    }
+    let mut cursor = node.walk();
+    !node.is_error()
+        && !node.is_missing()
+        && node
+            .children(&mut cursor)
+            .all(|child| is_intact(child, source, dialect))
 }
 
 fn text<'a>(node: Node<'_>, source: &'a str) -> io::Result<&'a str> {
@@ -196,7 +216,7 @@ fn visit(
     }
 
     // With a syntax error in it, a call may have another key or other arguments than it seems to.
-    let is_intact = syntax_error(node, source, dialect).is_none();
+    let is_intact = is_intact(node, source, dialect);
     if dialect == Dialect::AngularExpression && is_intact {
         angular::classify_pipes(node, source, functions, references)?;
     }

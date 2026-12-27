@@ -111,16 +111,40 @@ fn syntax_errors_do_not_end_the_scan() {
     }
 }
 
-/// An error in a type hides no reference, so it neither counts nor spoils the call around it.
+/// A file is not read completely when it has an error anywhere, also in what the walk skips.
+/// The parser reads both sides of a merge conflict as the type arguments of an assertion,
+/// so their keys are lost.
 #[test_util::test]
-fn syntax_errors_in_types_do_not_matter() {
+fn an_error_in_skipped_code_leaves_a_file_incomplete() {
     let source = indoc::indoc! {r#"
-        type Channels = import("./config").Config["channels"];
-        t(`app.${kind}`, { render: (x: import("./config").Config["channels"]) => x });
+        <<<<<<< HEAD
+        t("app.ours");
+        =======
+        t("app.theirs");
+        >>>>>>> topic
+        t("app.after");
     "#};
     let references = scan(Path::new("app.ts"), source, &["t".into()])?;
-    assert_eq!(references.syntax_error, None);
-    assert_eq!(references.dynamic.len(), 1);
+    assert!(references.syntax_error.is_some());
+}
+
+/// A call is intact when the walk reads no error in it.
+/// The grammar does not know the type of `x`, which changes nothing about the call around it,
+/// while an error in the key does.
+#[test_util::test]
+fn an_error_in_skipped_code_leaves_a_call_intact() {
+    for (source, prefixes) in [
+        (
+            r#"t(`status.${kind}`, { render: (x: import("./x").Config["channels"]) => x })"#,
+            vec![Some("status.")],
+        ),
+        ("t(`status.${}`)", Vec::new()),
+    ] {
+        let references = scan(Path::new("app.ts"), source, &["t".into()])?;
+        let found = references.dynamic.iter();
+        let found: Vec<_> = found.map(|dynamic| dynamic.prefix.as_deref()).collect();
+        assert_eq!(found, prefixes, "{source}");
+    }
 }
 
 /// A module path is no key, wherever the parser puts it.

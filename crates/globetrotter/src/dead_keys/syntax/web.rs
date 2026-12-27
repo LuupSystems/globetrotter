@@ -1,6 +1,6 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::{Dialect, References, parse_region, syntax_error, text, visit};
+use super::{Dialect, References, first_syntax_error, parse_region, text, visit};
 use std::io;
 use tree_sitter::{Node, Parser, Range};
 
@@ -544,7 +544,7 @@ fn visit_mustaches(
             references.add_syntax_error(Some(offset));
             break;
         };
-        references.add_syntax_error(syntax_error(block, source, Dialect::AngularExpression));
+        references.add_syntax_error(first_syntax_error(block));
         visit(
             block,
             source,
