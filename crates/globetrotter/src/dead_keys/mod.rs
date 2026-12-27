@@ -222,13 +222,14 @@ pub(crate) fn scan_config(
             )));
         }
         // Old C and C++ files are often in another encoding, mostly because of a comment.
-        let content = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
+        let bytes = std::fs::read(&path)?;
+        let undecoded = std::str::from_utf8(&bytes)
+            .err()
+            .map(|err| err.valid_up_to());
+        let content = String::from_utf8_lossy(&bytes).into_owned();
         let references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
-        let unread = references
-            .syntax_error
-            .or_else(|| content.find(char::REPLACEMENT_CHARACTER));
-        if let Some(offset) = unread {
+        if let Some(offset) = references.syntax_error.or(undecoded) {
             syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
         }
         literals.extend(
@@ -322,7 +323,8 @@ pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagno
 mod tests {
     use super::{DefinedKey, find_unused_keys};
     #[cfg(feature = "tree-sitter")]
-    use crate::config::usages::{DynamicUsages, UsageConfig};
+    use crate::config::usages::DynamicUsages;
+    use crate::config::usages::UsageConfig;
     use color_eyre::eyre;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
@@ -390,19 +392,32 @@ mod tests {
         Ok(())
     }
 
-    /// A file in another encoding than UTF-8 is read as far as the two agree.
+    /// A file in another encoding than UTF-8 is read as far as the two agree, and the note
+    /// names its first byte that is no UTF-8.
+    /// U+FFFD in a UTF-8 file is a character like any other.
     #[test_util::test]
     fn sources_in_other_encodings_are_read() -> eyre::Result<()> {
-        let dir = temp_dir("encoding")?;
-        std::fs::write(
-            dir.join("app.h"),
-            b"// Latin-1: \xfc\nauto title = t(\"title\");\n",
-        )?;
-        let keys = [defined_key("title")];
-        let diagnostics =
-            find_unused_keys(&keys, std::slice::from_ref(&dir), &BTreeSet::new(), false)?;
-        assert!(diagnostics.is_empty(), "{diagnostics:?}");
-        std::fs::remove_dir_all(dir)?;
+        for (comment, unread) in [
+            (&b"// Latin-1: \xfc\n"[..], vec![(1, 13)]),
+            ("// UTF-8: \u{fffd}\n".as_bytes(), vec![]),
+        ] {
+            let dir = temp_dir("encoding")?;
+            let code = br#"auto title = t("title");"#;
+            std::fs::write(dir.join("app.h"), [comment, code].concat())?;
+            let usages = UsageConfig {
+                roots: vec![dir.clone()],
+                ..UsageConfig::default()
+            };
+            let scan = super::scan_config(&[defined_key("title")], &usages, &BTreeSet::new())?;
+            assert!(scan.unused.is_empty());
+            let places: Vec<_> = scan
+                .syntax_errors
+                .iter()
+                .map(|error| (error.line, error.column))
+                .collect();
+            assert_eq!(places, unread);
+            std::fs::remove_dir_all(dir)?;
+        }
         Ok(())
     }
 

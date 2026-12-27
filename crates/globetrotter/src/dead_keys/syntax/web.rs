@@ -130,19 +130,13 @@ fn has_attribute(node: Node<'_>, source: &str, name: &str) -> io::Result<bool> {
 ///
 /// Entity decoding and parser delimiters change lengths, so a constant offset
 /// cannot preserve diagnostic spans inside attributes.
-pub(super) struct AttributeSource {
+struct AttributeSource {
     text: String,
     offsets: Vec<usize>,
 }
 
 impl AttributeSource {
-    pub(super) fn new(
-        raw: &str,
-        base: usize,
-        prefix: &str,
-        suffix: &str,
-        decode_entities: bool,
-    ) -> Self {
+    fn new(raw: &str, base: usize, prefix: &str, suffix: &str, decode_entities: bool) -> Self {
         let mut result = Self {
             text: String::new(),
             offsets: Vec::new(),
@@ -308,7 +302,7 @@ fn only_comments(raw: &str, dialect: Dialect) -> io::Result<bool> {
         .all(|child| child.kind().contains("comment")))
 }
 
-pub(super) fn merge_expression(
+fn merge_expression(
     attribute: &AttributeSource,
     dialect: Dialect,
     functions: &[String],

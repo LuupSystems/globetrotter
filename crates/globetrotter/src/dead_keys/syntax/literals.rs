@@ -178,7 +178,7 @@ fn string_body(raw: &str, dialect: Dialect) -> Option<(&str, bool)> {
     Some((body, is_raw))
 }
 
-fn decode_escapes(body: &str) -> String {
+pub(super) fn decode_escapes(body: &str) -> String {
     let mut decoded = String::new();
     let mut chars = body.chars().peekable();
     while let Some(c) = chars.next() {

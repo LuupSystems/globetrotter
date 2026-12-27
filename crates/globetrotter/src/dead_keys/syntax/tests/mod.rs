@@ -393,6 +393,21 @@ fn configured_callees_control_dynamic_recognition() {
     assert_eq!(references.dynamic[0].prefix.as_deref(), Some("app."));
 }
 
+/// A configured name with type arguments is the last member of a callee like any other name.
+#[test_util::test]
+fn configured_callees_can_have_type_arguments() {
+    for (name, source) in [
+        (
+            "App.cs",
+            r#"class App { void Run() { texts.t<Domain>("app.live"); } }"#,
+        ),
+        ("app.cpp", r#"auto text = texts->t<Domain>("app.live");"#),
+    ] {
+        let references = scan(Path::new(name), source, &["t<Domain>".into()])?;
+        assert_eq!(references.calls.len(), 1, "{source}");
+    }
+}
+
 #[test_util::test]
 fn backend_interpolated_keys_are_dynamic() {
     for (name, source) in [

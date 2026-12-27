@@ -98,12 +98,16 @@ The scan parses each file as its language:
 - **HTML templates,** with Angular interpolations, bound attributes and `translate` pipes;
 - **Typst,** in markup and code;
 - **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#;**
-- **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files, with the text of `#define`
-  macros.
+- **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files.
 
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
 reference in code to count.
+
+The text of a C++ `#define` is not code before the preprocessor has put it together:
+`prefix##translate("Open")` calls no `translate`. So a string literal and the name of a generated
+function count there as everywhere, but a call in a macro is not checked, and a key built in one,
+such as `t("status." + kind)`, keeps no key alive.
 
 In a Typst document, calls count in markup, such as `#t("invoice.title")`, and in code: `#let`
 bindings, `#{ … }` blocks, function arguments, `context` expressions, show rules and code in math.
