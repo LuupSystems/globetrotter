@@ -22,14 +22,38 @@
   boolean: (bool,),
 )
 
+// A quoted string and a bracketed path segment, whose braces are their text.
+// As in Handlebars, each ends at its first closing delimiter that no backslash precedes.
+#let string-pattern = `"(?:[^"\\]|\\+[^\\])*"|'(?:[^'\\]|\\+[^\\])*'`.text
+#let bracket-pattern = `\[(?:[^\]\\]|\\+[^\\])+\]`.text
 // A path segment is a bracketed literal or a run of characters Handlebars allows in identifiers.
-#let segment-pattern = "\\[[^\\]]+\\]|[^\\s!\"#%&'()*+,./;<=>@\\[\\\\\\]^`{|}~]+"
+#let segment-pattern = bracket-pattern + "|[^\\s!\"#%&'()*+,./;<=>@\\[\\\\\\]^`{|}~]+"
 #let path-pattern = regex(
   "^(?:" + segment-pattern + ")(?:[./](?:" + segment-pattern + "))*$",
 )
-#let word-pattern = regex("\"[^\"]*\"|'[^']*'|(?:\\[[^\\]]*\\]|[^\\s\\[\"'])+")
+#let word-pattern = regex(string-pattern + "|(?:" + bracket-pattern + "|[^\\s\\[\"'])+")
 #let number-pattern = regex("^-?[0-9]+(?:\\.[0-9]+)?$")
 #let helper-name-pattern = regex("^[A-Za-z_][A-Za-z0-9_-]*$")
+// Each kind of tag from its opening braces to its closing ones, as the Handlebars lexer reads it.
+// The groups are the opening delimiter, what the tag holds, and the closing delimiter.
+// Each delimiter includes a `~` for whitespace control, which Handlebars reads nowhere else.
+//
+// A comment that opens with `{{!--` ends at the first `--}}`, whose dashes may be the opening ones.
+#let dashed-comment-pattern = regex(`^(\{\{~?)!((?s).*?)--(~?\}\})`.text)
+// Every other comment ends at the first `}}`.
+#let comment-pattern = regex(`^(\{\{~?)!((?s).*?)(~?\}\})`.text)
+// `{{else}}` ends at its first `}}`, whatever follows.
+#let else-pattern = regex(`^(\{\{~?)(\s*else\s*)(~?\}\})`.text)
+// Every other tag ends at the first closing braces outside strings and bracketed segments, and
+// holds no other brace or `~` outside of them.
+// Of the closing braces, Handlebars takes four before three, and three before two.
+#let expression-pattern = regex(
+  `^(\{\{~?\{*)((?:`.text
+    + string-pattern
+    + "|"
+    + bracket-pattern
+    + `|[^{}~"'\[])*)(\}\}\}\}|\}~?\}\}|~?\}\})`.text,
+)
 // What is around a tag that has a line for itself.
 #let line-start-pattern = regex("(?:^|\n)[ \t]*$")
 #let line-end-pattern = regex("^[ \t]*(?:\r?\n|$)")
@@ -44,36 +68,42 @@
   let tokens = ()
   let rest = source
   while true {
-    let open = rest.position("{{")
-    if open == none {
+    let start = rest.position("{{")
+    if start == none {
       if rest != "" { tokens.push((kind: "text", value: rest)) }
       break
     }
-    let text = rest.slice(0, open)
+    let text = rest.slice(0, start)
     // Handlebars escapes a mustache with a preceding backslash, which this subset does not support.
     if text.ends-with("\\") {
       fail(key, "escaped mustache \"\\{{\" is not supported")
     }
-    let tail = rest.slice(open)
-    let (opener, closer) = if tail.starts-with("{{!--") {
-      ("{{!--", "--}}")
-    } else if tail.starts-with("{{{") {
-      ("{{{", "}}}")
+    let tail = rest.slice(start)
+    // Handlebars decides the kind of a tag by how it begins.
+    let (kind, pattern) = if tail.starts-with("{{!--") or tail.starts-with("{{~!--") {
+      ("comment", dashed-comment-pattern)
+    } else if tail.starts-with("{{!") or tail.starts-with("{{~!") {
+      ("comment", comment-pattern)
+    } else if tail.match(else-pattern) != none {
+      ("else", else-pattern)
     } else {
-      ("{{", "}}")
+      ("tag", expression-pattern)
     }
-    let body = tail.slice(opener.len())
-    let close = body.position(closer)
-    if close == none {
-      fail(key, "unterminated " + repr(opener) + " tag")
+    let tag = tail.match(pattern)
+    if tag == none {
+      fail(key, "malformed or unterminated tag at " + repr(tail))
     }
-    let inner = body.slice(0, close)
+    // Whitespace control changes the text around a tag, so not even a comment may ignore it.
+    // The other delimiters are those of a raw block, or do not belong together.
+    let (open, inner, close) = tag.captures
+    if (open, close) not in (("{{", "}}"), ("{{{", "}}}")) {
+      fail(key, "unsupported construct " + repr(tag.text))
+    }
     let before = source.slice(0, source.len() - tail.len())
-    rest = body.slice(close + closer.len())
+    rest = tail.slice(tag.end)
     let value = inner.trim()
-    let is-comment = opener == "{{!--" or (opener == "{{" and inner.starts-with("!"))
-    let is-block = opener == "{{" and (value == "else" or value.starts-with(regex("[#/]")))
-    if is-comment or is-block {
+    let is-block = kind == "else" or (open == "{{" and value.starts-with(regex("[#/]")))
+    if kind == "comment" or is-block {
       let line-end = rest.match(line-end-pattern)
       if line-end != none and before.match(line-start-pattern) != none {
         text = text.trim(regex("[ \t]+"), at: end)
@@ -81,8 +111,8 @@
       }
     }
     if text != "" { tokens.push((kind: "text", value: text)) }
-    if not is-comment {
-      tokens.push((kind: "tag", value: value, source: opener + inner + closer))
+    if kind != "comment" {
+      tokens.push((kind: kind, value: value, source: tag.text))
     }
   }
   tokens
@@ -93,7 +123,12 @@
     fail(key, "unsupported path in " + repr(construct))
   }
   let segments = path.matches(regex(segment-pattern)).map(m => {
-    if m.text.starts-with("[") { m.text.slice(1, -1) } else { m.text }
+    if m.text.starts-with("[") {
+      // Inside brackets, a backslash escapes a closing bracket and another backslash.
+      m.text.slice(1, -1).replace(regex("\\\\([\\\\\\]])"), escaped => escaped.captures.first())
+    } else {
+      m.text
+    }
   })
   if segments.first() == "this" {
     fail(key, "unsupported path in " + repr(construct))
@@ -103,8 +138,10 @@
 
 // Parses a helper parameter: a string literal, a number literal, or a path.
 #let parse-param(key, construct, word) = {
-  if word.starts-with("\"") or word.starts-with("'") {
-    (kind: "literal", value: word.slice(1, -1))
+  let quote = word.first()
+  if quote in ("\"", "'") {
+    // Inside a string, a backslash escapes the quote that delimits the string.
+    (kind: "literal", value: word.slice(1, -1).replace("\\" + quote, quote))
   } else if word.match(number-pattern) != none {
     (kind: "literal", value: if word.contains(".") { float(word) } else { int(word) })
   } else if word.contains("=") {
@@ -115,39 +152,19 @@
 }
 
 // Splits an expression into words, keeping quoted strings and bracketed segments whole.
-#let words(key, construct, expression) = {
-  let found = expression.matches(word-pattern)
-  let position = 0
-  for word in found {
-    if expression.slice(position, word.start).trim() != "" {
-      fail(key, "malformed expression " + repr(construct))
-    }
-    position = word.end
-  }
-  if expression.slice(position).trim() != "" {
-    fail(key, "malformed expression " + repr(construct))
-  }
-  found.map(word => word.text)
-}
+#let words(expression) = expression.matches(word-pattern).map(word => word.text)
 
 // Classifies one tag token.
 #let classify(key, token) = {
   let tag = token.value
   let construct = token.source
-  // Whitespace control, partials, inverse sections, data variables, decorators, and
-  // subexpressions are outside the supported subset.
-  if (
-    tag == ""
-      or tag.ends-with("~")
-      or tag.first() in ("~", ">", "^", "&", "@", "*", "(", "!", "=")
-  ) {
+  // Partials, inverse sections, data variables, decorators, and subexpressions are outside the
+  // supported subset.
+  if tag == "" or tag.first() in (">", "^", "&", "@", "*", "(", "!", "=") {
     fail(key, "unsupported construct " + repr(construct))
   }
-  if tag == "else" {
-    return (kind: "else", source: construct)
-  }
   if tag.starts-with("#") {
-    let parts = words(key, construct, tag.slice(1))
+    let parts = words(tag.slice(1))
     if parts.len() != 2 or parts.first() not in ("if", "unless") {
       fail(key, "unsupported block " + repr(construct))
     }
@@ -161,7 +178,7 @@
   if tag.starts-with("/") {
     return (kind: "close", helper: tag.slice(1).trim(), source: construct)
   }
-  let parts = words(key, construct, tag)
+  let parts = words(tag)
   let first = parts.first()
   if parts.len() == 1 {
     return (kind: "value", path: parse-path(key, construct, first), source: construct)
@@ -189,7 +206,7 @@
       nodes.push(token)
       continue
     }
-    let tag = classify(key, token)
+    let tag = if token.kind == "else" { token } else { classify(key, token) }
     if tag.kind in ("else", "close") {
       return (nodes, index, tag)
     }

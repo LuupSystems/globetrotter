@@ -37,8 +37,12 @@
   assert.eq(t("truthy", value: value), "yes", message: repr(value))
 }
 
-// Comments, including long comments that contain mustaches
-#assert.eq(t("comment", name: "Ada"), "abc Ada")
+// Comments, including an empty one, one that starts with `~`, and long ones that contain mustaches
+#assert.eq(t("comment", name: "Ada"), "abcd Ada")
+
+// Braces in a quoted string or a bracketed segment are its text, and a backslash escapes the closing
+// quote or bracket
+#assert.eq(t("quoted", user: ("a] }} b": "x")), "\"{{{name}~}}\",\"it's\" x")
 
 // A block tag or comment with a line for itself takes the whole line, as in Handlebars
 #assert.eq(
