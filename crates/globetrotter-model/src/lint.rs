@@ -451,7 +451,7 @@ fn analyze_templates<'a>(
 ) -> Vec<Analyzed<'a>> {
     let mut per_language = Vec::new();
     for (language, value) in &translation.language {
-        match analyzer.analyze(value.as_ref()) {
+        match analyzer.analyze(value.as_ref(), &translation.arguments) {
             Ok(analysis) => per_language.push(Analyzed {
                 language: *language,
                 value,
@@ -902,6 +902,44 @@ mod tests {
         assert_eq!(
             messages(raw, &[])?,
             ["placeholder `{{price}}` is missing from the `de` translation"]
+        );
+    }
+
+    /// Languages may name a field in different ways, and one that leaves it out is still reported.
+    #[test_util::test]
+    fn compares_fields_behind_block_parameters() {
+        let raw = indoc::indoc! {r#"
+            [cart.lines]
+            en = "{{#each items as |i|}}{{i.label}}: {{i.price}}, {{/each}}"
+            de = "{{#each items}}{{label}}, {{/each}}"
+            arguments = { items = "any" }
+        "#};
+        assert_eq!(
+            messages(raw, &[])?,
+            ["placeholder `{{price}}` is missing from the `de` translation"]
+        );
+    }
+
+    /// A section uses the argument it is named after, and only a list has items with fields.
+    #[test_util::test]
+    fn sections_use_their_argument() {
+        let raw = indoc::indoc! {r#"
+            [cart]
+            en = "{{#items}}{{price}} {{/items}}"
+            de = "{{#items}}{{price}}, {{/items}}"
+            arguments = { items = "any" }
+
+            [welcome]
+            en = "{{#premium}}Hello {{name}}{{/premium}}"
+            de = "{{#premium}}Hallo {{title}} {{name}}{{/premium}}"
+            arguments = { premium = "boolean", name = "string" }
+        "#};
+        assert_eq!(
+            messages(raw, &[])?,
+            [
+                "placeholder `{{title}}` is missing from the `en` translation",
+                "template uses `{{title}}` which is not declared in `arguments`",
+            ]
         );
     }
 

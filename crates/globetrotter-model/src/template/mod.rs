@@ -14,7 +14,7 @@
 
 mod handlebars;
 
-use crate::TemplateEngine;
+use crate::{Arguments, TemplateEngine};
 use std::collections::BTreeSet;
 
 /// How a template uses the names it references.
@@ -24,7 +24,7 @@ pub struct Analysis {
     pub arguments: BTreeSet<String>,
     /// Names whose values reach the output: interpolated, passed to a helper,
     /// or iterated.
-    /// They include the fields of the innermost item, which are no arguments of the key.
+    /// They include the fields of an argument or item, which are no arguments of the key.
     /// Every language of a key must reference these.
     /// A name that only selects a wording, such as the parameter of a conditional
     /// block, is not one of them: a language without the distinction may leave it out.
@@ -51,7 +51,7 @@ pub struct CompileError {
 /// [`Analyzer::for_engine`] means the engine has no analysis support, and
 /// callers skip template checks entirely instead of asking per template.
 #[derive(Clone, Copy)]
-pub struct Analyzer(fn(&str) -> Result<Analysis, CompileError>);
+pub struct Analyzer(fn(&str, &Arguments) -> Result<Analysis, CompileError>);
 
 impl Analyzer {
     /// The analyzer for `engine`, if it has one.
@@ -69,26 +69,30 @@ impl Analyzer {
         }
     }
 
-    /// Analyzes `source` as a template of this engine.
+    /// Analyzes `source` as a template of this engine, for a key that declares `arguments`.
     ///
     /// # Errors
     ///
     /// Returns a [`CompileError`] if the engine rejects `source`.
-    pub fn analyze(self, source: &str) -> Result<Analysis, CompileError> {
-        (self.0)(source)
+    pub fn analyze(self, source: &str, arguments: &Arguments) -> Result<Analysis, CompileError> {
+        (self.0)(source, arguments)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::Analyzer;
-    use crate::TemplateEngine;
+    use crate::{Arguments, TemplateEngine};
 
     /// Only Handlebars has analysis support; other engines are not guessed at.
     #[test_util::test]
     fn resolves_by_engine() {
         let analyzer = Analyzer::for_engine(&TemplateEngine::Handlebars);
-        assert!(analyzer.is_some_and(|analyzer| analyzer.analyze("{{name}}").is_ok()));
+        assert!(
+            analyzer.is_some_and(|analyzer| analyzer
+                .analyze("{{name}}", &Arguments::default())
+                .is_ok())
+        );
         for engine in [
             TemplateEngine::Jinja2,
             TemplateEngine::Golang,
