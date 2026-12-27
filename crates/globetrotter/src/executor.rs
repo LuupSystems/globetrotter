@@ -515,7 +515,7 @@ impl Executor {
 
     /// Writes one output to all its files that have other contents, or only announces
     /// them during a dry run.
-    fn write_output(&self, output: &Output, settings: &Settings) -> Result<(), IoError> {
+    async fn write_output(&self, output: &Output, settings: &Settings) -> Result<(), Error> {
         for path in &output.paths {
             let display_path = display_path(
                 self.global_base_dir_for_display.as_deref(),
@@ -524,15 +524,19 @@ impl Executor {
             );
             // Tools that go by the modification time have nothing to do for a file
             // that stays the same.
-            let is_unchanged =
-                std::fs::read(path).is_ok_and(|previous| previous == output.contents);
+            let previous = tokio::fs::read(path).await;
+            let is_unchanged = previous.is_ok_and(|previous| previous == output.contents);
             let mut line = if is_unchanged {
                 format!("{} unchanged {}", output.log_prefix, display_path.display())
             } else if settings.dry_run {
                 let outcome = self.logger.dry_run_would_write(&display_path);
                 format!("{} {outcome}", output.log_prefix)
             } else {
-                replace_file(path, &output.contents)?;
+                tokio::task::spawn_blocking({
+                    let (path, contents) = (path.clone(), output.contents.clone());
+                    move || replace_file(&path, contents)
+                })
+                .await??;
                 format!("{} wrote {}", output.log_prefix, display_path.display())
             };
             if let Some(size) = &output.size {
@@ -809,7 +813,7 @@ impl Executor {
 
         for config in &generated {
             for output in &config.outputs {
-                self.write_output(output, &config.settings)?;
+                self.write_output(output, &config.settings).await?;
             }
         }
 
