@@ -62,7 +62,7 @@ Pin the version when the generated files must not change with a new release of `
 update the pin and the generated files together:
 
 ```sh
-cargo install --locked globetrotter-cli --version 0.0.18
+cargo install --locked globetrotter-cli --version 0.1.0
 ```
 
 ## Generate instead of commit

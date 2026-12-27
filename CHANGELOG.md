@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.0
+
 - **Breaking: a config with an unknown key is refused.** The error points at the key and lists the accepted ones. Such keys used to be ignored, so a typo generated the wrong files or none.
 - **Breaking: two outputs with the same path are an error, and so is an unknown placeholder in a JSON path**, such as `{{lang}}`. The outputs used to overwrite each other, and the placeholder became an empty name.
 - **Breaking: a key that is defined twice in one file is an error**, for example as `["a.b"]` and as `[a.b]`. One of the definitions used to be dropped silently.
