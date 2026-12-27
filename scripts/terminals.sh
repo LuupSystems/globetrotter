@@ -51,10 +51,8 @@ run() {
 
 # Generation writes its files concurrently, so the rows come in any order; they are sorted, and the
 # duration under them is pinned.
-# The committed files are removed first, since a file with the same contents is only reported as
-# unchanged.
-(cd "$examples/quickstart" && git ls-files -z generated | xargs -0 rm -f)
-generated="$(run quickstart)"
+# The capture shows a first run, which writes every file.
+generated="$(run quickstart | sed 's/ unchanged / wrote /')"
 {
   printf '%s\n' "$generated" | sed -n '/ wrote /p' | LC_ALL=C sort
   printf '%s\n' "$generated" | sed -n '/completed in /p' |
