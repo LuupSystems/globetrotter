@@ -54,7 +54,7 @@ fn slot_defaults_are_read() {
 #[test_util::test]
 fn syntax_errors_do_not_end_the_scan() {
     for (name, before, error, after) in [
-        // Valid re-exports whose modules are no keys
+        // Valid re-exports
         (
             "index.ts",
             "",
@@ -100,7 +100,6 @@ fn syntax_errors_do_not_end_the_scan() {
             "{source}: {:?}",
             references.literals
         );
-        assert!(!references.literals.contains("app"), "{source}");
         let expected = before.len()..=before.len() + error.len();
         assert!(
             references
@@ -112,6 +111,48 @@ fn syntax_errors_do_not_end_the_scan() {
     }
 }
 
+/// An error in a type hides no reference, so it neither counts nor spoils the call around it.
+#[test_util::test]
+fn syntax_errors_in_types_do_not_matter() {
+    let source = indoc::indoc! {r#"
+        type Channels = import("./config").Config["channels"];
+        t(`app.${kind}`, { render: (x: import("./config").Config["channels"]) => x });
+    "#};
+    let references = scan(Path::new("app.ts"), source, &["t".into()])?;
+    assert_eq!(references.syntax_error, None);
+    assert_eq!(references.dynamic.len(), 1);
+}
+
+/// A module path is no key, wherever the parser puts it.
+#[test_util::test]
+fn module_paths_are_not_literals() {
+    for source in [
+        r#"import "app";"#,
+        r#"import /* for its effects */ "app";"#,
+        r#"import { a } from "app";"#,
+        r#"export { a } from /* the browser's */ "app";"#,
+        r#"export * from "app" with { a: b };"#,
+    ] {
+        for name in ["index.ts", "index.js"] {
+            let references = scan(Path::new(name), source, &[])?;
+            assert!(references.literals.is_empty(), "{name}: {source}");
+        }
+    }
+}
+
+/// The parts of a component are read one after the other, but its first error is named.
+#[test_util::test]
+fn the_first_syntax_error_of_a_file_is_reported() {
+    let source = indoc::indoc! {r#"
+        <script>
+        export * from "./data.json" with { type: "json" };
+        </script>
+        <template><p
+    "#};
+    let references = scan(Path::new("component.vue"), source, &[])?;
+    assert_eq!(references.syntax_error, source.find("export"));
+}
+
 /// A key counts in a call that is broken, but nothing is claimed about the call.
 #[test_util::test]
 fn calls_with_syntax_errors_are_not_checked() {
@@ -119,12 +160,12 @@ fn calls_with_syntax_errors_are_not_checked() {
         ("app.ts", r#"t("app.live""#),
         ("app.ts", r#"t("app.live", { name: });"#),
         ("app.ts", r#"t("app." + "app.live" +);"#),
-        ("doc.typ", r#"#t("app.live""#),
+        ("doc.typ", r#"#t("app.live", count: )"#),
         (
             "component.vue",
             r#"<template><p :title="t('app.live', { name: })" /></template>"#,
         ),
-        ("app.html", "<p>{{ 'app.live' | t: }}</p>"),
+        ("app.html", "<p>{{ 'app.live' | t: (x + ) }}</p>"),
     ] {
         let references = scan(Path::new(name), source, &["t".into()])?;
         assert!(references.literals.contains("app.live"), "{source}");

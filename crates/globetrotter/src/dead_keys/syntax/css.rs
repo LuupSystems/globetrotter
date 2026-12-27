@@ -128,9 +128,7 @@ fn visit(
     {
         let raw = text(arguments, source)?;
         let Some(inner) = raw.strip_prefix('(').and_then(|raw| raw.strip_suffix(')')) else {
-            references
-                .syntax_error
-                .get_or_insert(arguments.start_byte());
+            references.add_syntax_error(Some(arguments.start_byte()));
             return Ok(());
         };
         let trimmed = inner.trim();
@@ -294,12 +292,11 @@ mod tests {
         assert_eq!(references.literals, ["app.live".into()].into());
         assert_eq!(references.syntax_error, None);
 
-        let source = indoc::indoc! {r#"
-            <style>
-            .label { color: v-bind("t("); }
-            </style>
-        "#};
-        assert!(scan(source)?.syntax_error.is_some());
+        // An error in the script, and a binding that is not closed
+        for binding in [r#"v-bind("t(");"#, r#"v-bind("t('app.live')""#] {
+            let source = format!("<style>.label {{ color: {binding} }}</style>");
+            assert!(scan(&source)?.syntax_error.is_some(), "{source}");
+        }
     }
 
     #[test_util::test]

@@ -310,10 +310,8 @@ fn merge_expression(
 ) -> io::Result<()> {
     let mut parsed = References::default();
     parse_region(&attribute.text, dialect, None, functions, &mut parsed)?;
-    if references.syntax_error.is_none()
-        && let Some(offset) = parsed.syntax_error
-    {
-        references.syntax_error = Some(attribute.original_span(offset..offset)?.start);
+    if let Some(offset) = parsed.syntax_error {
+        references.add_syntax_error(Some(attribute.original_span(offset..offset)?.start));
     }
     references.literals.extend(parsed.literals);
     references.names.extend(parsed.names);
@@ -543,12 +541,10 @@ fn visit_mustaches(
             .named_child(0)
             .filter(|block| block.end_byte() > offset);
         let Some(block) = block else {
-            references.syntax_error.get_or_insert(offset);
+            references.add_syntax_error(Some(offset));
             break;
         };
-        if references.syntax_error.is_none() {
-            references.syntax_error = syntax_error(block);
-        }
+        references.add_syntax_error(syntax_error(block, source, Dialect::AngularExpression));
         visit(
             block,
             source,

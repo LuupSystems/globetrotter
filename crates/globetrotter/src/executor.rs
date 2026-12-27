@@ -1114,12 +1114,7 @@ impl Executor {
 
         self.collect_call_diagnostics(call_checks, &mut usage_diagnostics)
             .await;
-        let syntax_errors = std::mem::take(&mut usage_diagnostics.syntax_errors);
         tally += self.emit_all(&usage_diagnostics.finish()).await?;
-        if !syntax_errors.is_empty() {
-            let note = crate::dead_keys::syntax_error_note(&syntax_errors);
-            self.diagnostic_printer.emit(&note).await?;
-        }
 
         if tally.has_issues() {
             return Err(FailedWithErrors(tally).into());
@@ -1208,6 +1203,7 @@ impl UsageDiagnostics {
     }
 
     fn finish(self) -> Vec<Diagnostic<FileId>> {
+        let note = crate::dead_keys::syntax_error_note(&self.syntax_errors);
         self.findings
             .into_values()
             .map(|mut finding| {
@@ -1217,6 +1213,7 @@ impl UsageDiagnostics {
                 ));
                 finding.diagnostic
             })
+            .chain(note)
             .collect()
     }
 }

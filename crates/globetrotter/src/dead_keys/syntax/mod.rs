@@ -80,23 +80,24 @@ fn parse_region(
     let tree = parser
         .parse(source, None)
         .ok_or_else(|| io::Error::other("source parsing was cancelled"))?;
-    if references.syntax_error.is_none() {
-        references.syntax_error = syntax_error(tree.root_node());
-    }
+    references.add_syntax_error(syntax_error(tree.root_node(), source, dialect));
     // Included ranges keep every candidate's offsets in the original file,
     // including calls inside script blocks and template attributes.
     visit(tree.root_node(), source, dialect, functions, references)
 }
 
-fn syntax_error(node: Node<'_>) -> Option<usize> {
-    if !node.has_error() {
+/// Returns where the first syntax error in `node` is that can hide a reference.
+/// One in a type, for example, cannot.
+fn syntax_error(node: Node<'_>, source: &str, dialect: Dialect) -> Option<usize> {
+    if !node.has_error() || is_non_runtime(node, source, dialect) {
         return None;
     }
     if node.is_error() || node.is_missing() {
         return Some(node.start_byte());
     }
     let mut cursor = node.walk();
-    node.children(&mut cursor).find_map(syntax_error)
+    node.children(&mut cursor)
+        .find_map(|child| syntax_error(child, source, dialect))
 }
 
 fn text<'a>(node: Node<'_>, source: &'a str) -> io::Result<&'a str> {
@@ -106,8 +107,8 @@ fn text<'a>(node: Node<'_>, source: &'a str) -> io::Result<&'a str> {
 fn is_non_runtime(node: Node<'_>, source: &str, dialect: Dialect) -> bool {
     // The path of a JavaScript module follows `from`, or `import` alone.
     if matches!(node.kind(), "string" | "string_literal")
-        && node
-            .prev_sibling()
+        && std::iter::successors(node.prev_sibling(), Node::prev_sibling)
+            .find(|previous| !previous.kind().contains("comment"))
             .is_some_and(|previous| matches!(previous.kind(), "from" | "import"))
     {
         return true;
@@ -194,13 +195,12 @@ fn visit(
         return visit_template(node, source, dialect, functions, references);
     }
 
-    if dialect == Dialect::AngularExpression && !node.has_error() {
+    // With a syntax error in it, a call may have another key or other arguments than it seems to.
+    let is_intact = syntax_error(node, source, dialect).is_none();
+    if dialect == Dialect::AngularExpression && is_intact {
         angular::classify_pipes(node, source, functions, references)?;
     }
-    // A call with a syntax error in it may have another key or other arguments than it seems to.
-    if !node.has_error()
-        && let Some(argument) = translation_argument(node, source, dialect, functions)?
-    {
+    if is_intact && let Some(argument) = translation_argument(node, source, dialect, functions)? {
         if constructs_string(argument, source, dialect)? {
             references.dynamic.push(DynamicReference {
                 prefix: literal_prefix(argument, source, dialect)?.filter(|prefix| {

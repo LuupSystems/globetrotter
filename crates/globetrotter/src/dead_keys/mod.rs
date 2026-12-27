@@ -70,7 +70,7 @@ pub(crate) struct UsageScan {
     /// Static and prefixed dynamic calls, checked across configs by [`call_checks`].
     pub calls: Vec<call_checks::CallSource>,
     /// The first syntax error of each file that has one.
-    pub syntax_errors: Vec<SyntaxError>,
+    pub syntax_errors: BTreeSet<SyntaxError>,
 }
 
 /// Where a parser could not read a source file, so that references may be missing.
@@ -124,11 +124,12 @@ pub fn find_unused_keys(
         ..UsageConfig::default()
     };
     let result = scan_config(keys, &usages, excluded)?;
-    Ok(result
-        .unused
-        .iter()
-        .map(|key| unused_diagnostic(key, strict))
-        .collect())
+    let unused = result.unused.iter();
+    let mut diagnostics: Vec<_> = unused.map(|key| unused_diagnostic(key, strict)).collect();
+    if !diagnostics.is_empty() {
+        diagnostics.extend(syntax_error_note(&result.syntax_errors));
+    }
+    Ok(diagnostics)
 }
 
 pub(crate) fn unused_diagnostic(key: &DefinedKey, strict: bool) -> Diagnostic<FileId> {
@@ -202,7 +203,7 @@ pub(crate) fn scan_config(
     let mut prefixes = BTreeSet::new();
     let mut dynamic = Vec::new();
     let mut calls = Vec::new();
-    let mut syntax_errors = Vec::new();
+    let mut syntax_errors = BTreeSet::new();
     let mut scanned = BTreeSet::new();
     for entry in files {
         let entry = entry.map_err(std::io::Error::other)?;
@@ -224,7 +225,7 @@ pub(crate) fn scan_config(
         let references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
         if let Some(offset) = references.syntax_error {
-            syntax_errors.push(SyntaxError::new(path.clone(), &content, offset));
+            syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
         }
         literals.extend(
             references
@@ -293,20 +294,24 @@ pub(crate) fn scan_config(
 }
 
 /// Explains that keys may be reported as unused because of files that were not fully read.
-pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Diagnostic<FileId> {
+pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagnostic<FileId>> {
     const SHOWN: usize = 3;
+    if errors.is_empty() {
+        return None;
+    }
     let mut notes: Vec<String> = errors.iter().take(SHOWN).map(ToString::to_string).collect();
     if errors.len() > SHOWN {
         notes.push(format!("and {} more", errors.len() - SHOWN));
     }
     let files = if errors.len() == 1 { "file" } else { "files" };
-    Diagnostic::note()
+    let note = Diagnostic::note()
         .with_message(format!(
             "{} source {files} could not be read completely, so a key may be used there although \
              it is reported as unused",
             errors.len()
         ))
-        .with_notes(notes)
+        .with_notes(notes);
+    Some(note)
 }
 
 #[cfg(test)]
