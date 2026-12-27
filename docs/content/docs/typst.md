@@ -147,6 +147,8 @@ The runtime implements a Handlebars subset:
 
 Numbers render with an ASCII minus sign, booleans as `true` or `false`, and `none` as empty text.
 As in Handlebars, a line that holds only one block tag or comment adds nothing to the text.
+Braces inside a quoted string or a bracketed segment belong to it, and a backslash there escapes
+its closing quote or bracket.
 
 These Handlebars constructs panic:
 
@@ -155,7 +157,7 @@ These Handlebars constructs panic:
 - whitespace control (`~`), in comments too;
 - `this`, `../` and `@` data variables;
 - subexpressions and hash arguments;
-- `\{{` escapes.
+- `\{{` escapes, and a string or bracketed segment that ends in a backslash.
 
 Keep the templates a Typst document renders within this subset: `check_templates` checks full
 Handlebars syntax, not the subset.

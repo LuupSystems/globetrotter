@@ -169,7 +169,7 @@ const FAILURES: &[(&str, &str)] = &[
     ),
     (
         r#"#template("{{x ~ }}")"#,
-        r#"unsupported path in "{{x ~ }}""#,
+        r#"malformed or unterminated tag at "{{x ~ }}""#,
     ),
     (
         r#"#template("a {{! note ~}} b")"#,
@@ -214,14 +214,39 @@ const FAILURES: &[(&str, &str)] = &[
     ),
     (
         r#"#template("{{h \"x}}")"#,
-        r#"malformed expression "{{h \"x}}""#,
+        r#"malformed or unterminated tag at "{{h \"x}}""#,
+    ),
+    // The backslash escapes the quote, so the string has no end.
+    (
+        r#"#template("{{h \"a\\\"}}")"#,
+        r#"malformed or unterminated tag at "{{h \"a\\\"}}""#,
     ),
     (
         r#"#template("\\{{x}}")"#,
         r#"escaped mustache "\{{" is not supported"#,
     ),
-    (r#"#template("{{x")"#, r#"unterminated "{{" tag"#),
-    (r#"#template("{{{x}}")"#, r#"unterminated "{{{" tag"#),
+    (
+        r#"#template("{{x")"#,
+        r#"malformed or unterminated tag at "{{x""#,
+    ),
+    // A comment that opens with dashes ends only with dashes.
+    (
+        r#"#template("a {{!-- note }} b")"#,
+        r#"malformed or unterminated tag at "{{!-- note }} b""#,
+    ),
+    (
+        r#"#template("{{{x}}")"#,
+        r#"unsupported construct "{{{x}}""#,
+    ),
+    (
+        r#"#template("{{x}}}")"#,
+        r#"unsupported construct "{{x}}}""#,
+    ),
+    // Only `{{else}}` separates the branches of a block.
+    (
+        r#"#template("{{#if x}}a{{{else}}}b{{/if}}")"#,
+        r#""{{{else}}}" references undeclared argument "else""#,
+    ),
     (
         r#"#template("{{#if x}}a")"#,
         r#""{{#if x}}" has no matching "{{/if}}""#,

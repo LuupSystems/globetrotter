@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **In Typst documents, whitespace control in a comment is an error**, as in every other tag. `{{! note ~}}` was accepted.
-- **In Typst documents, `{{!--}}` and `{{!-- note --~}}` no longer drop the text up to the next comment.**
+- **In Typst documents, a comment ends where it does in Handlebars, and whitespace control in it is an error.** `{{!--}}` and `{{!-- note --~}}` used to drop the text up to the next comment.
+- **In Typst documents, a quoted helper argument and a bracketed segment may hold braces and escaped delimiters**, as in `{{say "{{name}}"}}` and `{{say "a \"quote\""}}`. A `}}` inside one used to end the tag.
+- **In Typst documents, braces that do not match are an error, and so is a string that ends in a backslash**, as in Handlebars. `{{name}}}` printed the extra brace.
 - **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
 
 ## v0.1.0
