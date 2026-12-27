@@ -171,12 +171,10 @@ fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
         order,
         comments: take_comments_between_tables(&mut doc, input),
         position: 0,
-        first_header: true,
+        first_header: doc.get_values().is_empty(),
     };
     let root = doc.as_table_mut();
     let comments = state.take_comments(root);
-    // Without a blank line below them, these comments would belong to the next header.
-    state.first_header = comments.below_last_entry.is_empty();
     sort_table(root, &mut state);
     append_comments(root, &comments.below_last_entry, input);
     let formatted = doc.to_string();
@@ -262,6 +260,7 @@ struct SortState<'a> {
     // `toml_edit` renders table headers by position, so sorting keys also
     // requires assigning new positions.
     position: isize,
+    /// Whether nothing is rendered above the next header.
     first_header: bool,
 }
 
@@ -442,8 +441,7 @@ fn last_value(table: &mut Table) -> Option<&mut Value> {
 
 /// Builds a header's decor prefix.
 ///
-/// Comments are preceded by one blank line unless this is the first rendered
-/// header.
+/// Comments are preceded by one blank line unless nothing is rendered above them.
 fn block_separator(comments: &str, state: &mut SortState<'_>) -> String {
     let prefix = if state.first_header {
         comments.to_string()
@@ -608,6 +606,42 @@ mod tests {
         let have = format_str(input, SortOrder::Ascending)?;
         sim_assert_eq!(have: have, want: want);
         sim_assert_eq!(have: format_str(&have, SortOrder::Ascending)?, want: want);
+    }
+
+    /// A blank line keeps the comments above the first header apart from the entries
+    /// before it, so they still belong to that header when the order changes.
+    /// The end of the file ends a table like a blank line does.
+    #[test_util::test]
+    fn comments_keep_their_table_when_the_order_changes() {
+        let input = indoc! {r#"
+            zebra.en = "Zebra"
+
+            # About apples.
+
+            # More about apples.
+            [apple]
+            en = "Apple"
+
+            [pear]
+            en = "Pear"
+            # de = "Birne""#};
+        let want = indoc! {r#"
+            zebra.en = "Zebra"
+
+            [pear]
+            en = "Pear"
+            # de = "Birne"
+
+            # About apples.
+
+            # More about apples.
+            [apple]
+            en = "Apple"
+        "#};
+        let ascending = format_str(input, SortOrder::Ascending)?;
+        sim_assert_eq!(have: ascending, want: format!("{input}\n"));
+        sim_assert_eq!(have: format_str(&ascending, SortOrder::Descending)?, want: want);
+        sim_assert_eq!(have: format_str(input, SortOrder::Descending)?, want: want);
     }
 
     #[test_util::test]

@@ -112,8 +112,8 @@ globetrotter format --check
 ```
 
 Ordinary `#` comments above a key or table move with it when sorting. One directly below the last
-entry of a table, with a blank line after it, stays at the end of that table. A blank line after a
-comment does not make it belong to the file.
+entry of a table stays at the end of that table if a blank line or the end of the file follows. A
+blank line after a comment does not make it belong to the file.
 
 ### File-level comments
 
