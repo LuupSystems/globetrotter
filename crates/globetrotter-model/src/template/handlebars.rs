@@ -30,7 +30,7 @@ pub(super) fn analyze(source: &str, arguments: &Arguments) -> Result<Analysis, C
         }],
         locals: Vec::new(),
     };
-    walk.elements(&template.elements, Role::Substituted);
+    walk.elements(&template.elements);
     Ok(walk.analysis)
 }
 
@@ -70,11 +70,12 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    fn elements(&mut self, elements: &[TemplateElement], role: Role) {
+    fn elements(&mut self, elements: &[TemplateElement]) {
         for element in elements {
             match element {
                 TemplateElement::Expression(helper) | TemplateElement::HtmlExpression(helper) => {
-                    self.parameters(helper, role);
+                    self.record(self.values(&helper.name), Role::Interpolated);
+                    self.parameters(helper, Role::Formatted);
                 }
                 TemplateElement::HelperBlock(helper) => self.block(helper),
                 _ => {}
@@ -83,8 +84,6 @@ impl Walk<'_> {
     }
 
     /// Records the parameters of a block, then walks its branches.
-    /// Branch contents reach the output whichever way the block was selected,
-    /// so they are always substituted.
     fn block(&mut self, helper: &HelperTemplate) {
         let scope = self.scope(helper);
         let item = scope
@@ -107,14 +106,14 @@ impl Walk<'_> {
         }
         self.scopes.extend(scope);
         if let Some(template) = &helper.template {
-            self.elements(&template.elements, Role::Substituted);
+            self.elements(&template.elements);
         }
         self.scopes.truncate(outer_scopes);
         self.locals.truncate(outer_locals);
 
         // The `{{else}}` branch is rendered with the context around the block.
         if let Some(template) = &helper.inverse {
-            self.elements(&template.elements, Role::Substituted);
+            self.elements(&template.elements);
         }
     }
 
@@ -132,15 +131,12 @@ impl Walk<'_> {
             return None;
         }
         if ITEM_HELPERS.contains(&name.as_str()) {
-            let values = if let Some(parameter @ Parameter::Path(_)) = helper.params.first() {
-                let values = self.values(parameter);
-                self.record(values.clone(), Role::Control);
-                values
-            } else {
+            let (values, role) = match helper.params.first() {
+                Some(value @ Parameter::Path(_)) => (self.values(value), Role::Control),
                 // The result of a helper is unknown, but made of what the helper is given.
-                self.parameters(helper, Role::Passed);
-                origin(Origin::Unknown)
+                _ => (origin(Origin::Unknown), Role::Passed),
             };
+            self.parameters(helper, role);
             return Some(Scope {
                 values,
                 may_keep_context: false,
@@ -150,16 +146,15 @@ impl Walk<'_> {
         // A section such as `{{#items}}` is named after an argument of the key.
         // Handlebars renders its body for each item of a list or for an object, but with the
         // context around it if the value is `true`, which is all that a boolean can be.
-        let section = Path::Relative((vec![PathSeg::Named(name.clone())], name.clone()));
-        let values = self.values(&Parameter::Path(section));
-        let argument = Value {
-            origin: Origin::Arguments,
-            names: vec![name.clone()],
-        };
-        if values == [argument] && helper.params.is_empty() && helper.hash.is_empty() {
+        let is_field = self.contexts(0) != origin(Origin::Arguments);
+        if !is_field && helper.params.is_empty() && helper.hash.is_empty() {
             // A helper that is given nothing, such as `{{#bold}}`, has no other context to render
             // the body with.
             let kind = self.declared.get(name)?;
+            let values = vec![Value {
+                origin: Origin::Arguments,
+                names: vec![name.clone()],
+            }];
             self.record(values.clone(), Role::Control);
             return (*kind != ArgumentType::Boolean).then_some(Scope {
                 values,
@@ -178,12 +173,11 @@ impl Walk<'_> {
 
     /// Records the values that a helper is given, those in subexpressions included.
     fn parameters(&mut self, helper: &HelperTemplate, role: Role) {
-        let parameters = std::iter::once(&helper.name)
-            .chain(&helper.params)
-            .chain(helper.hash.values());
-        for parameter in parameters {
-            if let Parameter::Subexpression(subexpression) = parameter {
-                self.elements(std::slice::from_ref(subexpression.element.as_ref()), role);
+        for parameter in helper.params.iter().chain(helper.hash.values()) {
+            if let Parameter::Subexpression(subexpression) = parameter
+                && let TemplateElement::Expression(helper) = subexpression.element.as_ref()
+            {
+                self.parameters(helper, role);
             } else {
                 self.record(self.values(parameter), role);
             }
@@ -199,8 +193,12 @@ impl Walk<'_> {
     /// The values that a parameter may refer to.
     /// There are none for what is no value of the key, such as a literal or `@index`.
     fn values(&self, parameter: &Parameter) -> Vec<Value> {
-        let Parameter::Path(Path::Relative((segments, raw))) = parameter else {
-            return Vec::new();
+        let (segments, raw) = match parameter {
+            Parameter::Path(Path::Relative((segments, raw))) => (segments, raw),
+            Parameter::Path(Path::Local((_, _, raw))) if raw == "@root" => {
+                return origin(Origin::Arguments);
+            }
+            _ => return Vec::new(),
         };
         // The segments before the first name are `@root` or one per `../`.
         let levels = segments
@@ -352,7 +350,7 @@ mod tests {
         for (template, want) in [
             (
                 "Hello {{name}}, {{uppercase title}}",
-                &["Substituted name", "Substituted title"][..],
+                &["Interpolated name", "Formatted title"][..],
             ),
             (
                 r#"{{#if formal}}a{{else}}b{{/if}}{{#unless (eq status "open")}}c{{/unless}}"#,
@@ -360,19 +358,32 @@ mod tests {
             ),
             // The body of `each` and `with` is rendered with the item.
             (
-                "{{#each items}}{{price}} {{this.price}} {{./price}} {{this}} {{@index}}{{/each}}",
+                "{{#each items}}{{price}} {{this}} {{@index}}{{/each}}",
                 &[
-                    "Substituted items",
-                    "Substituted items.price",
+                    "Interpolated items",
+                    "Interpolated items.price",
                     "Control items",
                 ],
             ),
             (
+                "{{#each items}}{{this.price}}{{/each}}",
+                &["Interpolated items.price", "Control items"],
+            ),
+            (
+                "{{#each items limit=count}}{{./price}}{{/each}}",
+                &["Interpolated items.price", "Control count", "Control items"],
+            ),
+            // All arguments at once
+            (
+                "{{#with user}}{{signature @root}}{{/with}}",
+                &["Formatted this", "Control user"],
+            ),
+            (
                 "{{#each groups}}{{#with ../user}}{{../label}} {{../../name}} {{@root.title}}{{/with}}{{/each}}",
                 &[
-                    "Substituted groups.label",
-                    "Substituted name",
-                    "Substituted title",
+                    "Interpolated groups.label",
+                    "Interpolated name",
+                    "Interpolated title",
                     "Control groups",
                     "Control user",
                 ],
@@ -380,8 +391,8 @@ mod tests {
             (
                 "{{#each items}}{{label}}{{else}}{{name}}{{/each}}",
                 &[
-                    "Substituted items.label",
-                    "Substituted name",
+                    "Interpolated items.label",
+                    "Interpolated name",
                     "Control items",
                 ],
             ),
@@ -389,19 +400,23 @@ mod tests {
             (
                 "{{#each items as |price index|}}{{price}} {{index}} {{this.price}}{{/each}}",
                 &[
-                    "Substituted items",
-                    "Substituted items.price",
-                    "Substituted ?",
+                    "Interpolated items",
+                    "Interpolated items.price",
+                    "Interpolated ?",
                     "Control items",
                 ],
             ),
             (
                 "{{#each rows as |row|}}{{row.label}} {{../row}}{{/each}}",
-                &["Substituted row", "Substituted rows.label", "Control rows"],
+                &[
+                    "Interpolated row",
+                    "Interpolated rows.label",
+                    "Control rows",
+                ],
             ),
             (
                 "{{#each a as |x|}}{{#each @root.b as |x|}}{{x}}{{/each}}{{/each}}",
-                &["Substituted b", "Control a", "Control b"],
+                &["Interpolated b", "Control a", "Control b"],
             ),
         ] {
             sim_assert_eq!(have: references(template)?, want: want, "{template}");
@@ -418,39 +433,39 @@ mod tests {
             (
                 "{{#items}}{{price}}{{#each rows}}{{../title}}{{/each}}{{/items}}",
                 &[
-                    "Substituted items.price | price",
-                    "Substituted items.title | title",
+                    "Interpolated items.price | price",
+                    "Interpolated items.title | title",
                     "Control items",
                     "Control items.rows | rows",
                 ][..],
             ),
             (
                 "{{#items as |item|}}{{item.price}}{{/items}}",
-                &["Substituted items.price", "Control items"],
+                &["Interpolated items.price", "Control items"],
             ),
             (
                 "{{#premium}}{{name}}{{/premium}}",
-                &["Substituted name", "Control premium"],
+                &["Interpolated name", "Control premium"],
             ),
             // What a helper returns or renders its block with is unknown.
             (
                 "{{#each (sort items)}}{{price}} {{../title}}{{/each}}",
-                &["Substituted title", "Substituted ?.price", "Passed items"],
+                &["Interpolated title", "Interpolated ?.price", "Passed items"],
             ),
             (
                 "{{#list items as |item|}}{{item.price}} {{title}}{{/list}}",
                 &[
-                    "Substituted ?.price",
-                    "Substituted ?.title | title",
+                    "Interpolated ?.price",
+                    "Interpolated ?.title | title",
                     "Passed items",
                 ],
             ),
             ("{{#premium text=title}}a{{/premium}}", &["Passed title"]),
-            ("{{#bold}}{{name}}{{/bold}}", &["Substituted name"]),
+            ("{{#bold}}{{name}}{{/bold}}", &["Interpolated name"]),
             // A block named like a field is a section over it or a helper.
             (
                 "{{#each items}}{{#premium}}{{price}}{{/premium}}{{/each}}",
-                &["Substituted ?.price | items.price", "Control items"],
+                &["Interpolated ?.price | items.price", "Control items"],
             ),
         ] {
             sim_assert_eq!(have: references(template)?, want: want, "{template}");

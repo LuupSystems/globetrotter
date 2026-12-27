@@ -914,7 +914,7 @@ mod tests {
                 r#"items = "any""#,
                 &[
                     "{{#each items as |price|}}{{this.price}}{{/each}}",
-                    "{{#each items as |t|}}{{this.price}} {{t.price}}{{/each}}",
+                    "{{#each items as |t|}}{{t.price}}{{/each}}",
                 ],
             ),
             (
@@ -945,8 +945,8 @@ mod tests {
         }
     }
 
-    /// The body of a section is rendered for an item or with the arguments, so a name in it is
-    /// the value that the other language names in either case.
+    /// The body of a section is rendered for an item or with the arguments, so a name in it may
+    /// be the value that the other language names.
     #[test_util::test]
     fn sections_may_name_fields_or_arguments() {
         for (arguments, templates) in [
@@ -1061,6 +1061,23 @@ mod tests {
                     "{{#items}}{{name}}{{/items}}",
                 ],
                 &["placeholder `{{items.price}}` is missing from the `de` translation"],
+            ),
+            // An item that is put into the text says nothing about its fields.
+            (
+                r#"items = "any""#,
+                &[
+                    "{{#each items}}{{#if price}}Price: {{price}}{{else}}{{this}}{{/if}}{{/each}}",
+                    "{{#each items}}{{#if price}}Preis{{else}}{{this}}{{/if}}{{/each}}",
+                ],
+                &["placeholder `{{items.price}}` is missing from the `de` translation"],
+            ),
+            (
+                r#"name = "string", title = "string""#,
+                &[
+                    "{{#name}}{{this}}{{/name}}, {{title}}",
+                    "{{#name}}{{this}}{{/name}}",
+                ],
+                &["placeholder `{{title}}` is missing from the `de` translation"],
             ),
             // An argument is not the field of the same name.
             (

@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Analysis {
     /// The names that the template references, each as what it may refer to.
-    pub references: BTreeSet<Reference>,
+    references: BTreeSet<Reference>,
     /// Conditions whose two branches are identical and therefore have no
     /// effect, as written in the template (`{{#if my_condition}}`).
     pub dead_conditions: Vec<String>,
@@ -68,7 +68,7 @@ impl Analysis {
     pub fn missing_from(&self, other: &Self) -> impl Iterator<Item = String> {
         self.references
             .iter()
-            .filter(|reference| reference.role == Role::Substituted)
+            .filter(|reference| matches!(reference.role, Role::Interpolated | Role::Formatted))
             .filter(|reference| {
                 let mut values = reference.values.iter();
                 values.all(|value| value.origin == Origin::Arguments && !other.may_render(value))
@@ -80,41 +80,45 @@ impl Analysis {
             })
     }
 
-    /// Whether the template may put `value`, which comes from the arguments, into its text,
-    /// or a part of it, or a value that it is a part of.
+    /// Whether the template may put `value`, which comes from the arguments, or a part of it
+    /// into its text.
     fn may_render(&self, value: &Value) -> bool {
-        let mut rendered = self
-            .references
-            .iter()
-            .filter(|reference| reference.role != Role::Control)
-            .flat_map(|reference| &reference.values);
-        rendered.any(|own| match own.origin {
-            Origin::Arguments => {
-                own.names.starts_with(&value.names) || value.names.starts_with(&own.names)
-            }
-            // An unknown value can be any value that has the fields named on it.
-            Origin::Unknown => !own.names.is_empty() && value.names.ends_with(&own.names),
+        self.references.iter().any(|reference| {
+            // A helper can render any field of what it is given.
+            let is_given = matches!(reference.role, Role::Formatted | Role::Passed);
+            let mut values = reference.values.iter();
+            reference.role != Role::Control
+                && values.any(|own| match own.origin {
+                    Origin::Arguments => {
+                        own.names.starts_with(&value.names)
+                            || is_given && value.names.starts_with(&own.names)
+                    }
+                    // An unknown value can be any value that has the fields named on it.
+                    Origin::Unknown => !own.names.is_empty() && value.names.ends_with(&own.names),
+                })
         })
     }
 }
 
 /// A name in a template, as what it may refer to and what the template does with that.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Reference {
+struct Reference {
     /// What the template does with the value.
-    pub role: Role,
+    role: Role,
     /// The values that the name may refer to, never none.
     ///
     /// They are several where the arguments that the template is rendered with decide.
     /// The one in the innermost block comes first.
-    pub values: Vec<Value>,
+    values: Vec<Value>,
 }
 
 /// What a template does with a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Role {
-    /// The value reaches the text: it is interpolated, or passed to a helper whose result is.
-    Substituted,
+enum Role {
+    /// The value is put into the text as it is.
+    Interpolated,
+    /// The value is passed to a helper whose result is put into the text.
+    Formatted,
     /// The value is passed to a helper that renders a block or returns the value of one.
     /// The value, a part of it or nothing of it may reach the text.
     Passed,
@@ -125,17 +129,17 @@ pub enum Role {
 
 /// A value that a template refers to, as the names that lead to it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Value {
+struct Value {
     /// Where the names start.
-    pub origin: Origin,
+    origin: Origin,
     /// The names of the fields from there, such as `items` and `price` for `items.price`.
     /// The items of a list share the names of the list.
-    pub names: Vec<String>,
+    names: Vec<String>,
 }
 
 /// Where the names of a [`Value`] start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Origin {
+enum Origin {
     /// The arguments of the key.
     Arguments,
     /// A value that the template does not determine, such as what a helper of the
