@@ -660,3 +660,65 @@ fn lightweight_builds_do_not_check_inferred_prefixes_against_the_catalog() {
     assert!(output.status.success(), "{stderr}");
     assert!(!stderr.contains("undefined-key"), "{stderr}");
 }
+
+/// A file with syntax that the parser cannot read still counts as far as it was read.
+/// A note names it next to an unused key, and has no part in the exit status.
+#[cfg(feature = "tree-sitter")]
+#[test_util::test]
+fn sources_are_read_past_syntax_errors() {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    write(
+        dir,
+        "globetrotter.yaml",
+        indoc::indoc! {"
+            version: 1
+            config:
+              languages: [en]
+              inputs: [catalog.toml]
+              usages: {roots: [src]}
+        "},
+    )?;
+    for index in 0..4 {
+        write(
+            dir,
+            &format!("src/{index}.ts"),
+            indoc::indoc! {r#"
+                t("title");
+                export * from "./data.json" with { type: "json" };
+                t("text");
+            "#},
+        )?;
+    }
+    let catalog = indoc::indoc! {r#"
+        [title]
+        en = "Title"
+        [text]
+        en = "Text"
+    "#};
+    write(dir, "catalog.toml", catalog)?;
+    let config = dir.join("globetrotter.yaml");
+    let output = lint(dir, &config, &[])?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(output.status.success(), "{stderr}");
+    assert!(!stderr.contains("note: "), "{stderr}");
+
+    write(
+        dir,
+        "catalog.toml",
+        &format!("{catalog}[unused]\nen = \"Unused\"\n"),
+    )?;
+    let output = lint(dir, &config, &[])?;
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(!output.status.success(), "{stderr}");
+    assert_eq!(stderr.matches("warning[unused-key]").count(), 1, "{stderr}");
+    let (_, note) = stderr
+        .split_once("note: ")
+        .ok_or_else(|| std::io::Error::other("no note was printed"))?;
+    assert!(
+        note.starts_with("4 source files could not be read completely"),
+        "{stderr}"
+    );
+    assert!(note.contains("0.ts:2:"), "{stderr}");
+    assert!(note.contains("and 1 more"), "{stderr}");
+}

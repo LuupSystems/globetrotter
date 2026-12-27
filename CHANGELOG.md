@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
+
 ## v0.1.0
 
 - **Breaking: a config with an unknown key is refused.** The error points at the key and lists the accepted ones. Such keys used to be ignored, so a typo generated the wrong files or none.

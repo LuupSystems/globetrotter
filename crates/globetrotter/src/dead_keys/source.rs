@@ -91,6 +91,17 @@ pub(super) struct References {
     pub dynamic: Vec<DynamicReference>,
     /// Recognized translation calls whose key argument is a string literal.
     pub calls: Vec<CallReference>,
+    /// Where the first syntax is that the parser could not read.
+    /// References are still collected around it, but some may be missing.
+    pub syntax_error: Option<usize>,
+}
+
+impl References {
+    /// Keeps the first of the syntax errors in a file, whose parts are not read in order.
+    #[cfg(feature = "tree-sitter")]
+    pub(super) fn add_syntax_error(&mut self, offset: Option<usize>) {
+        self.syntax_error = self.syntax_error.into_iter().chain(offset).min();
+    }
 }
 
 #[derive(Clone)]
@@ -185,6 +196,7 @@ fn scan_text(path: &Path, content: &str) -> References {
         literals,
         dynamic: Vec::new(),
         calls: Vec::new(),
+        syntax_error: None,
     };
     for (pos, _) in content.match_indices("${") {
         let Some(before) = content.get(..pos) else {

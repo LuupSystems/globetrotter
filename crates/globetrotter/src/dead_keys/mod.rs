@@ -69,6 +69,34 @@ pub(crate) struct UsageScan {
     pub dynamic: Vec<DynamicSource>,
     /// Static and prefixed dynamic calls, checked across configs by [`call_checks`].
     pub calls: Vec<call_checks::CallSource>,
+    /// The first syntax error of each file that has one.
+    pub syntax_errors: BTreeSet<SyntaxError>,
+}
+
+/// Where a parser could not read a source file, so that references may be missing.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SyntaxError {
+    path: PathBuf,
+    line: usize,
+    column: usize,
+}
+
+impl SyntaxError {
+    fn new(path: PathBuf, source: &str, offset: usize) -> Self {
+        let before = source.get(..offset).unwrap_or(source);
+        let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        Self {
+            path,
+            line: before.matches('\n').count() + 1,
+            column: before.get(line_start..).unwrap_or("").chars().count() + 1,
+        }
+    }
+}
+
+impl std::fmt::Display for SyntaxError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}:{}:{}", self.path.display(), self.line, self.column)
+    }
 }
 
 pub(crate) struct DynamicSource {
@@ -84,7 +112,7 @@ pub(crate) struct DynamicSource {
 ///
 /// # Errors
 ///
-/// Returns an error when a root or eligible source cannot be read or parsed.
+/// Returns an error when a root or eligible source cannot be read.
 pub fn find_unused_keys(
     keys: &[DefinedKey],
     usage_dirs: &[PathBuf],
@@ -96,11 +124,12 @@ pub fn find_unused_keys(
         ..UsageConfig::default()
     };
     let result = scan_config(keys, &usages, excluded)?;
-    Ok(result
-        .unused
-        .iter()
-        .map(|key| unused_diagnostic(key, strict))
-        .collect())
+    let unused = result.unused.iter();
+    let mut diagnostics: Vec<_> = unused.map(|key| unused_diagnostic(key, strict)).collect();
+    if !diagnostics.is_empty() {
+        diagnostics.extend(syntax_error_note(&result.syntax_errors));
+    }
+    Ok(diagnostics)
 }
 
 pub(crate) fn unused_diagnostic(key: &DefinedKey, strict: bool) -> Diagnostic<FileId> {
@@ -174,6 +203,7 @@ pub(crate) fn scan_config(
     let mut prefixes = BTreeSet::new();
     let mut dynamic = Vec::new();
     let mut calls = Vec::new();
+    let mut syntax_errors = BTreeSet::new();
     let mut scanned = BTreeSet::new();
     for entry in files {
         let entry = entry.map_err(std::io::Error::other)?;
@@ -194,6 +224,9 @@ pub(crate) fn scan_config(
         let content = std::fs::read_to_string(&path)?;
         let references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
+        if let Some(offset) = references.syntax_error {
+            syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
+        }
         literals.extend(
             references
                 .literals
@@ -256,7 +289,29 @@ pub(crate) fn scan_config(
         unused,
         dynamic,
         calls,
+        syntax_errors,
     })
+}
+
+/// Explains that keys may be reported as unused because of files that were not fully read.
+pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagnostic<FileId>> {
+    const SHOWN: usize = 3;
+    if errors.is_empty() {
+        return None;
+    }
+    let mut notes: Vec<String> = errors.iter().take(SHOWN).map(ToString::to_string).collect();
+    if errors.len() > SHOWN {
+        notes.push(format!("and {} more", errors.len() - SHOWN));
+    }
+    let files = if errors.len() == 1 { "file" } else { "files" };
+    let note = Diagnostic::note()
+        .with_message(format!(
+            "{} source {files} could not be read completely, so a key may be used there although \
+             it is reported as unused",
+            errors.len()
+        ))
+        .with_notes(notes);
+    Some(note)
 }
 
 #[cfg(test)]
