@@ -131,9 +131,7 @@ impl crate::Globetrotter {
 
         // Write only now, so that an invalid file leaves all others unchanged.
         for (path, display_path, formatted) in writes {
-            tokio::fs::write(path, formatted)
-                .await
-                .wrap_err_with(|| eyre::eyre!("failed to write: {path:?}"))?;
+            globetrotter::fs::replace_file(path, formatted).wrap_err("failed to write")?;
             tracing::info!(path = %display_path.display(), "formatted");
         }
 
