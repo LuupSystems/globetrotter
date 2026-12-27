@@ -40,14 +40,15 @@ de = "{{#if value}}ja{{else}}nein{{/if}}"
 arguments = { value = "any" }
 
 [comment]
-en = "a{{! a note }}b{{!-- {{name}} }} --}}c{{!--}}{{!~ tilde }} {{name}}"
-de = "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c{{!--}}{{!~ tilde }} {{name}}"
+en = "a{{! a note }}b{{!-- {{name}} }} --}}c{{!--}}d{{!~ tilde }} {{name}}"
+de = "a{{! eine Notiz }}b{{!-- {{name}} }} --}}c{{!--}}d{{!~ tilde }} {{name}}"
 arguments = { name = "string" }
 
-# Braces in a quoted string or a bracketed segment are its text, and a backslash escapes a quote.
+# Braces in a quoted string or a bracketed segment are its text, and a backslash escapes the closing
+# quote or bracket.
 [quoted]
-en = "{{join \"{{{name}~}}\" 'it\\'s'}} {{user.[a }} b]}}"
-de = "{{join \"{{{name}~}}\" 'it\\'s'}} {{user.[a }} b]}}"
+en = "{{join \"{{{name}~}}\" 'it\\'s'}} {{user.[a\\] }} b]}}"
+de = "{{join \"{{{name}~}}\" 'it\\'s'}} {{user.[a\\] }} b]}}"
 arguments = { user = "any" }
 
 # A block tag or comment with a line for itself takes the whole line.

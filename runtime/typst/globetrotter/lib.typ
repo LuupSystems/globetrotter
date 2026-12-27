@@ -24,8 +24,8 @@
 
 // A quoted string and a bracketed path segment, whose braces are their text.
 // As in Handlebars, each ends at its first closing delimiter that no backslash precedes.
-#let string-pattern = "\"(?:[^\"\\\\]|\\\\+[^\\\\])*\"|'(?:[^'\\\\]|\\\\+[^\\\\])*'"
-#let bracket-pattern = "\\[(?:[^\\]\\\\]|\\\\+[^\\\\])+\\]"
+#let string-pattern = `"(?:[^"\\]|\\+[^\\])*"|'(?:[^'\\]|\\+[^\\])*'`.text
+#let bracket-pattern = `\[(?:[^\]\\]|\\+[^\\])+\]`.text
 // A path segment is a bracketed literal or a run of characters Handlebars allows in identifiers.
 #let segment-pattern = bracket-pattern + "|[^\\s!\"#%&'()*+,./;<=>@\\[\\\\\\]^`{|}~]+"
 #let path-pattern = regex(
@@ -39,20 +39,20 @@
 // Each delimiter includes a `~` for whitespace control, which Handlebars reads nowhere else.
 //
 // A comment that opens with `{{!--` ends at the first `--}}`, whose dashes may be the opening ones.
-#let dashed-comment-pattern = regex("^(\\{\\{~?)!((?s).*?)--(~?\\}\\})")
+#let dashed-comment-pattern = regex(`^(\{\{~?)!((?s).*?)--(~?\}\})`.text)
 // Every other comment ends at the first `}}`.
-#let comment-pattern = regex("^(\\{\\{~?)!((?s).*?)(~?\\}\\})")
+#let comment-pattern = regex(`^(\{\{~?)!((?s).*?)(~?\}\})`.text)
 // `{{else}}` ends at its first `}}`, whatever follows.
-#let else-pattern = regex("^(\\{\\{~?)(\\s*else\\s*)(~?\\}\\})")
+#let else-pattern = regex(`^(\{\{~?)(\s*else\s*)(~?\}\})`.text)
 // Every other tag ends at the first closing braces outside strings and bracketed segments, and
 // holds no other brace or `~` outside of them.
 // Of the closing braces, Handlebars takes four before three, and three before two.
 #let expression-pattern = regex(
-  "^(\\{\\{~?\\{*)((?:"
+  `^(\{\{~?\{*)((?:`.text
     + string-pattern
     + "|"
     + bracket-pattern
-    + "|[^{}~\"'\\[])*)(\\}\\}\\}\\}|\\}~?\\}\\}|~?\\}\\})",
+    + `|[^{}~"'\[])*)(\}\}\}\}|\}~?\}\}|~?\}\})`.text,
 )
 // What is around a tag that has a line for itself.
 #let line-start-pattern = regex("(?:^|\n)[ \t]*$")
@@ -80,9 +80,9 @@
     }
     let tail = rest.slice(start)
     // Handlebars decides the kind of a tag by how it begins.
-    let (kind, pattern) = if tail.starts-with(regex("\\{\\{~?!--")) {
+    let (kind, pattern) = if tail.starts-with("{{!--") or tail.starts-with("{{~!--") {
       ("comment", dashed-comment-pattern)
-    } else if tail.starts-with(regex("\\{\\{~?!")) {
+    } else if tail.starts-with("{{!") or tail.starts-with("{{~!") {
       ("comment", comment-pattern)
     } else if tail.match(else-pattern) != none {
       ("else", else-pattern)
