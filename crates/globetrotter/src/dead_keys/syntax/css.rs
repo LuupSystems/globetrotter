@@ -128,7 +128,10 @@ fn visit(
     {
         let raw = text(arguments, source)?;
         let Some(inner) = raw.strip_prefix('(').and_then(|raw| raw.strip_suffix(')')) else {
-            return Err(io::Error::other("incomplete Vue CSS binding arguments"));
+            references
+                .syntax_error
+                .get_or_insert(arguments.start_byte());
+            return Ok(());
         };
         let trimmed = inner.trim();
         let mut base = arguments.start_byte() + 1 + inner.len() - inner.trim_start().len();
@@ -148,18 +151,11 @@ fn visit(
         } else {
             trimmed
         };
-        return parse_expression(
-            expression,
-            base,
-            source,
-            Dialect::Typescript,
-            functions,
-            references,
-        );
+        return parse_expression(expression, base, Dialect::Typescript, functions, references);
     }
 
     // Styles may contain preprocessor syntax outside the CSS grammar.
-    // Only discovered JavaScript bindings must parse successfully.
+    // Only the discovered JavaScript bindings are checked for syntax errors.
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         visit(child, source, functions, references)?;
@@ -287,7 +283,7 @@ mod tests {
     }
 
     #[test_util::test]
-    fn preprocessor_errors_are_ignored_but_invalid_bindings_fail() {
+    fn only_errors_in_bindings_are_syntax_errors() {
         let source = indoc::indoc! {r#"
             <style lang="scss">
             $accent: red;
@@ -296,13 +292,14 @@ mod tests {
         "#};
         let references = scan(source)?;
         assert_eq!(references.literals, ["app.live".into()].into());
+        assert_eq!(references.syntax_error, None);
 
         let source = indoc::indoc! {r#"
             <style>
             .label { color: v-bind("t("); }
             </style>
         "#};
-        assert!(scan(source).is_err());
+        assert!(scan(source)?.syntax_error.is_some());
     }
 
     #[test_util::test]

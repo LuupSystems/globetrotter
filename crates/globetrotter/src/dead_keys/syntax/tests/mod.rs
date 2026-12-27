@@ -31,42 +31,106 @@ fn argument_wrappers_and_alternate_literals_are_static() {
     }
 }
 
-/// Valid syntax that the grammars do not know by themselves does not stop the scan,
-/// and the calls next to it and in it count.
+/// A default in a slot binding is valid Vue, and the calls next to it and in it count.
 #[test_util::test]
-fn type_reexports_and_slot_defaults_are_read() {
-    for (name, source) in [
-        (
-            "index.ts",
-            indoc::indoc! {r#"
-                export type * from "./types";
-                export type * as types from "./types";
-                t("app.live");
-            "#},
-        ),
-        (
-            "index.tsx",
-            r#"export type * from "./types"; t("app.live");"#,
-        ),
-        (
-            "List.vue",
-            r#"<template><List v-slot="{ item, size = 1 }">{{ t("app.live") }}</List></template>"#,
-        ),
-        (
-            "List.vue",
-            r#"<template><List><template #row="{ label = t('app.live') }">{{ label }}</template></List></template>"#,
-        ),
-        (
-            "List.vue",
-            r#"<template><List><template v-slot:row="props">{{ t("app.live", props) }}</template></List></template>"#,
-        ),
+fn slot_defaults_are_read() {
+    for source in [
+        r#"<template><List v-slot="{ item, size = 1 }">{{ t("app.live") }}</List></template>"#,
+        r#"<template><List><template #row="{ label = t('app.live') }">{{ label }}</template></List></template>"#,
+        r#"<template><List><template v-slot:row="props">{{ t("app.live", props) }}</template></List></template>"#,
     ] {
-        let references = scan(Path::new(name), source, &["t".into()])?;
+        let references = scan(Path::new("List.vue"), source, &["t".into()])?;
         assert_eq!(
             references.literals,
             ["app.live".to_owned()].into(),
             "{source}"
         );
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
+/// The scan reads on behind syntax that a grammar does not know, in every kind of source,
+/// and says where the first such syntax is.
+#[test_util::test]
+fn syntax_errors_do_not_end_the_scan() {
+    for (name, before, error, after) in [
+        // Valid re-exports whose modules are no keys
+        (
+            "index.ts",
+            "",
+            r#"export * from "app" with { type: "json" };"#,
+            r#"t("app.live");"#,
+        ),
+        (
+            "index.js",
+            "",
+            r#"export { a } from "app" with { type: "json" };"#,
+            r#"t("app.live");"#,
+        ),
+        (
+            "index.ts",
+            "export ",
+            r#"type * from "app";"#,
+            r#"t("app.live");"#,
+        ),
+        // Broken code
+        ("app.py", "a = 1\n", "b = = 2\n", "t('app.live')\n"),
+        ("doc.typ", "", "#let a = (1 2)\n", r#"#t("app.live")"#),
+        // Embedded code
+        (
+            "component.vue",
+            r#"<template><p :title=""#,
+            "a b",
+            r#"">{{ t("app.live") }}</p></template>"#,
+        ),
+        (
+            "component.svelte",
+            "<p title={",
+            "a b",
+            "}>{t('app.live')}</p>",
+        ),
+        ("page.astro", "<p>{", "a b", "}{t('app.live')}</p>"),
+        ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
+        ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
+    ] {
+        let source = format!("{before}{error}{after}");
+        let references = scan(Path::new(name), &source, &["t".into()])?;
+        assert!(
+            references.literals.contains("app.live"),
+            "{source}: {:?}",
+            references.literals
+        );
+        assert!(!references.literals.contains("app"), "{source}");
+        let expected = before.len()..=before.len() + error.len();
+        assert!(
+            references
+                .syntax_error
+                .is_some_and(|offset| expected.contains(&offset)),
+            "{source}: {:?} is not in {expected:?}",
+            references.syntax_error
+        );
+    }
+}
+
+/// A key counts in a call that is broken, but nothing is claimed about the call.
+#[test_util::test]
+fn calls_with_syntax_errors_are_not_checked() {
+    for (name, source) in [
+        ("app.ts", r#"t("app.live""#),
+        ("app.ts", r#"t("app.live", { name: });"#),
+        ("app.ts", r#"t("app." + "app.live" +);"#),
+        ("doc.typ", r#"#t("app.live""#),
+        (
+            "component.vue",
+            r#"<template><p :title="t('app.live', { name: })" /></template>"#,
+        ),
+        ("app.html", "<p>{{ 'app.live' | t: }}</p>"),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        assert!(references.literals.contains("app.live"), "{source}");
+        assert_eq!(references.calls, Vec::new(), "{source}");
+        assert!(references.dynamic.is_empty(), "{source}");
+        assert!(references.syntax_error.is_some(), "{source}");
     }
 }
 
@@ -289,11 +353,6 @@ fn backend_interpolated_keys_are_dynamic() {
             references.literals
         );
     }
-}
-
-#[test_util::test]
-fn malformed_runtime_source_fails_instead_of_claiming_keys_are_unused() {
-    assert!(scan(Path::new("app.ts"), "t(\"app.file\"", &["t".into()]).is_err());
 }
 
 const SOURCE_FIXTURES: &[(&str, &str)] = &[
@@ -717,20 +776,6 @@ fn framework_statement_and_binding_contexts_remain_valid() {
 }
 
 #[test_util::test]
-fn malformed_attributes_report_original_source_locations() {
-    let source = indoc::indoc! {r#"
-        <template>
-          <p>Heading</p>
-          <p :title="t('app.live'" />
-        </template>
-    "#};
-    let error = scan(Path::new("component.vue"), source, &["t".into()])
-        .err()
-        .ok_or_else(|| std::io::Error::other("malformed attribute was accepted"))?;
-    assert!(error.to_string().contains("line 3,"), "{error}");
-}
-
-#[test_util::test]
 fn svelte_each_keys_and_destructuring_defaults_are_runtime_expressions() {
     for source in [
         "{#each rows as row (t('app.live'))}<p>{row}</p>{/each}",
@@ -947,11 +992,6 @@ fn typst_configured_callees_control_dynamic_recognition() {
     let references = scan(Path::new("doc.typ"), source, &["i18n.lookup".into()])?;
     assert_eq!(references.dynamic.len(), 1);
     assert_eq!(references.dynamic[0].prefix.as_deref(), Some("app."));
-}
-
-#[test_util::test]
-fn malformed_typst_code_fails_instead_of_claiming_keys_are_unused() {
-    assert!(scan(Path::new("doc.typ"), "#t(\"app.file\"", &["t".into()]).is_err());
 }
 
 /// Template literals passed to unrelated calls or stored in objects are not translation calls.

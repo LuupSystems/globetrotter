@@ -57,36 +57,10 @@ pub(super) fn scan(path: &Path, content: &str, functions: &[String]) -> io::Resu
     Ok(references)
 }
 
-#[derive(Debug)]
-struct SyntaxError {
-    offset: usize,
-    row: usize,
-    column: usize,
-}
-
-impl SyntaxError {
-    fn at(source: &str, offset: usize) -> Self {
-        let before = source.get(..offset).unwrap_or("");
-        Self {
-            offset,
-            row: before.bytes().filter(|byte| *byte == b'\n').count() + 1,
-            column: before.rsplit('\n').next().unwrap_or("").len() + 1,
-        }
-    }
-}
-
-impl std::fmt::Display for SyntaxError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "cannot reliably scan source with a syntax error at line {}, column {}",
-            self.row, self.column
-        )
-    }
-}
-
-impl std::error::Error for SyntaxError {}
-
+/// Collects the references in a region of `source`, or in all of it.
+///
+/// A grammar does not know all the syntax of its language, and a file may be broken.
+/// The parser recovers behind what it cannot read, so the scan goes on there.
 fn parse_region(
     source: &str,
     dialect: Dialect,
@@ -106,9 +80,23 @@ fn parse_region(
     let tree = parser
         .parse(source, None)
         .ok_or_else(|| io::Error::other("source parsing was cancelled"))?;
+    if references.syntax_error.is_none() {
+        references.syntax_error = syntax_error(tree.root_node());
+    }
     // Included ranges keep every candidate's offsets in the original file,
     // including calls inside script blocks and template attributes.
     visit(tree.root_node(), source, dialect, functions, references)
+}
+
+fn syntax_error(node: Node<'_>) -> Option<usize> {
+    if !node.has_error() {
+        return None;
+    }
+    if node.is_error() || node.is_missing() {
+        return Some(node.start_byte());
+    }
+    let mut cursor = node.walk();
+    node.children(&mut cursor).find_map(syntax_error)
 }
 
 fn text<'a>(node: Node<'_>, source: &'a str) -> io::Result<&'a str> {
@@ -116,11 +104,11 @@ fn text<'a>(node: Node<'_>, source: &'a str) -> io::Result<&'a str> {
 }
 
 fn is_non_runtime(node: Node<'_>, source: &str, dialect: Dialect) -> bool {
+    // The path of a JavaScript module follows `from`, or `import` alone.
     if matches!(node.kind(), "string" | "string_literal")
-        && node.parent().is_some_and(|parent| {
-            matches!(parent.kind(), "import_statement" | "export_statement")
-                && parent.child_by_field_name("source") == Some(node)
-        })
+        && node
+            .prev_sibling()
+            .is_some_and(|previous| matches!(previous.kind(), "from" | "import"))
     {
         return true;
     }
@@ -170,11 +158,7 @@ fn is_non_runtime(node: Node<'_>, source: &str, dialect: Dialect) -> bool {
         dialect,
         Dialect::Typescript | Dialect::Tsx | Dialect::AngularExpression
     ) {
-        // The grammar does not know `export type *`, but a re-export has no keys.
-        let is_reexport =
-            kind == "export_statement" && node.child_by_field_name("source").is_some();
-        return is_reexport
-            || kind.ends_with("_type")
+        return kind.ends_with("_type")
             || matches!(
                 kind,
                 "type_annotation"
@@ -206,17 +190,17 @@ fn visit(
     if is_non_runtime(node, source, dialect) {
         return Ok(());
     }
-    if node.is_error() || node.is_missing() {
-        return Err(io::Error::other(SyntaxError::at(source, node.start_byte())));
-    }
     if dialect.is_web_template() {
         return visit_template(node, source, dialect, functions, references);
     }
 
-    if dialect == Dialect::AngularExpression {
+    if dialect == Dialect::AngularExpression && !node.has_error() {
         angular::classify_pipes(node, source, functions, references)?;
     }
-    if let Some(argument) = translation_argument(node, source, dialect, functions)? {
+    // A call with a syntax error in it may have another key or other arguments than it seems to.
+    if !node.has_error()
+        && let Some(argument) = translation_argument(node, source, dialect, functions)?
+    {
         if constructs_string(argument, source, dialect)? {
             references.dynamic.push(DynamicReference {
                 prefix: literal_prefix(argument, source, dialect)?.filter(|prefix| {

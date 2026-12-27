@@ -58,13 +58,17 @@ The scan follows `.ignore` and Git's ignore rules, each with its own switch:
 Hidden directories are read unless a rule excludes them, and no build or dependency directory is
 skipped by name. The `.git` directory and the config's own generated files are never read.
 
-Rather than report incomplete results, the scan fails on:
+The scan fails on:
 
 - a root or a source file it cannot read;
-- a syntax error in a source file;
 - a source file over 4 MiB.
 
 Exclude generated or vendored files with an ignore rule.
+
+A syntax error in a source file does not stop the scan, since the bundled grammars do not know all
+valid syntax either. The scan reads on behind the error, but does not check a call that contains
+one. When a key is reported as unused, a note names the files with syntax errors, where the key may
+still be used.
 
 ## Find unused keys
 
@@ -99,15 +103,6 @@ C++ sources are not scanned, so keep `usages` out of a build whose keys only C++
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
 reference in code to count.
-
-Some syntax the bundled grammars cannot read fails the scan with an error that names the file:
-
-- **Svelte:** an `{#each}` block needs `as`, and a TypeScript assertion in its iterable can confuse
-  the grammar; move the asserted value into a script variable.
-- **Angular:** the `then` clause of `*ngIf` is not supported.
-- **Astro:** expression markup is read as TSX, so use self-closing void elements and JSX comments in
-  it.
-- **Typst:** code the grammar cannot parse, such as a non-breaking space used as code whitespace.
 
 In a Typst document, calls count in markup, such as `#t("invoice.title")`, and in code: `#let`
 bindings, `#{ … }` blocks, function arguments, `context` expressions, show rules and code in math.

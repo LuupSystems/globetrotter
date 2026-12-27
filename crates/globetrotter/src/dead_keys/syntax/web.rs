@@ -1,6 +1,6 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::{Dialect, References, parse_region, text, visit};
+use super::{Dialect, References, parse_region, syntax_error, text, visit};
 use std::io;
 use tree_sitter::{Node, Parser, Range};
 
@@ -31,14 +31,11 @@ pub(super) fn visit_template(
     }
     if dialect == Dialect::Astro && node.kind() == "html_interpolation" {
         let raw = text(node, source)?;
-        let expression = raw
-            .strip_prefix('{')
-            .and_then(|s| s.strip_suffix('}'))
-            .unwrap_or(raw);
+        let expression = raw.strip_prefix('{').unwrap_or(raw);
+        let start = node.end_byte() - expression.len();
         return parse_expression(
-            expression,
-            node.start_byte() + 1,
-            source,
+            expression.strip_suffix('}').unwrap_or(expression),
+            start,
             Dialect::Tsx,
             functions,
             references,
@@ -48,7 +45,6 @@ pub(super) fn visit_template(
         return parse_expression(
             text(node, source)?,
             node.start_byte(),
-            source,
             Dialect::Typescript,
             functions,
             references,
@@ -61,7 +57,6 @@ pub(super) fn visit_template(
         return parse_expression(
             text(node, source)?,
             node.start_byte(),
-            source,
             Dialect::Typescript,
             functions,
             references,
@@ -79,7 +74,6 @@ pub(super) fn visit_template(
             return parse_expression(
                 text(node, source)?,
                 node.start_byte(),
-                source,
                 injected,
                 functions,
                 references,
@@ -267,13 +261,12 @@ fn parse_attribute(
             attribute.offsets.insert(0, node.start_byte() + boundary);
         }
     }
-    merge_expression(&attribute, source, dialect, functions, references)
+    merge_expression(&attribute, dialect, functions, references)
 }
 
 pub(super) fn parse_expression(
     raw: &str,
     base: usize,
-    source: &str,
     dialect: Dialect,
     functions: &[String],
     references: &mut References,
@@ -288,7 +281,6 @@ pub(super) fn parse_expression(
     let (prefix, suffix) = if spread { ("({", "})") } else { ("(", ")") };
     merge_expression(
         &AttributeSource::new(raw, base, prefix, suffix, false),
-        source,
         dialect,
         functions,
         references,
@@ -312,23 +304,17 @@ fn only_comments(raw: &str, dialect: Dialect) -> io::Result<bool> {
 
 fn merge_expression(
     attribute: &AttributeSource,
-    source: &str,
     dialect: Dialect,
     functions: &[String],
     references: &mut References,
 ) -> io::Result<()> {
     let mut parsed = References::default();
-    parse_region(&attribute.text, dialect, None, functions, &mut parsed).map_err(|error| {
-        if let Some(error) = error
-            .get_ref()
-            .and_then(|error| error.downcast_ref::<super::SyntaxError>())
-        {
-            let offset = attribute.offsets.get(error.offset).copied().unwrap_or(0);
-            io::Error::other(super::SyntaxError::at(source, offset))
-        } else {
-            error
-        }
-    })?;
+    parse_region(&attribute.text, dialect, None, functions, &mut parsed)?;
+    if references.syntax_error.is_none()
+        && let Some(offset) = parsed.syntax_error
+    {
+        references.syntax_error = Some(attribute.original_span(offset..offset)?.start);
+    }
     references.literals.extend(parsed.literals);
     references.names.extend(parsed.names);
     for mut dynamic in parsed.dynamic {
@@ -358,7 +344,7 @@ fn parse_svelte_expression(
         parent.kind() == "each_start" && parent.child_by_field_name("parameter") == Some(node)
     }) && let Some(parts) = svelte_binding(raw, base)?
     {
-        return merge_svelte_parts(parts, source, functions, references);
+        return merge_svelte_parts(parts, functions, references);
     }
     if parent.is_some_and(|parent| parent.kind() == "await_start")
         && svelte_candidate(raw, base, "(", ")")?.is_none()
@@ -393,17 +379,10 @@ fn parse_svelte_expression(
             ) else {
                 continue;
             };
-            return merge_svelte_parts(vec![value, binding], source, functions, references);
+            return merge_svelte_parts(vec![value, binding], functions, references);
         }
     }
-    parse_expression(
-        raw,
-        base,
-        source,
-        Dialect::Typescript,
-        functions,
-        references,
-    )
+    parse_expression(raw, base, Dialect::Typescript, functions, references)
 }
 
 fn svelte_binding(raw: &str, base: usize) -> io::Result<Option<Vec<AttributeSource>>> {
@@ -442,12 +421,11 @@ fn svelte_candidate(
 
 fn merge_svelte_parts(
     parts: Vec<AttributeSource>,
-    source: &str,
     functions: &[String],
     references: &mut References,
 ) -> io::Result<()> {
     for part in parts {
-        merge_expression(&part, source, Dialect::Typescript, functions, references)?;
+        merge_expression(&part, Dialect::Typescript, functions, references)?;
     }
     Ok(())
 }
@@ -559,13 +537,18 @@ fn visit_mustaches(
         let tree = parser
             .parse(source, None)
             .ok_or_else(|| io::Error::other("interpolation parsing was cancelled"))?;
+        // Everything behind the first block is text to this parser, or the next block.
         let block = tree
             .root_node()
             .named_child(0)
-            .filter(|child| {
-                matches!(child.kind(), "interpolation" | "let_statement") && !child.has_error()
-            })
-            .ok_or_else(|| io::Error::other(super::SyntaxError::at(source, offset)))?;
+            .filter(|block| block.end_byte() > offset);
+        let Some(block) = block else {
+            references.syntax_error.get_or_insert(offset);
+            break;
+        };
+        if references.syntax_error.is_none() {
+            references.syntax_error = syntax_error(block);
+        }
         visit(
             block,
             source,

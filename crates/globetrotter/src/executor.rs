@@ -954,6 +954,9 @@ impl Executor {
             .await?
             .map_err(|source| IoError::new("<usages>", source))?;
             let owner = self.config_owner(config_file).await?;
+            if !scan.unused.is_empty() {
+                usage_diagnostics.syntax_errors.extend(scan.syntax_errors);
+            }
             for key in scan.unused {
                 usage_diagnostics.insert(
                     crate::dead_keys::unused_diagnostic(&key, self.lint_strict()),
@@ -1111,7 +1114,12 @@ impl Executor {
 
         self.collect_call_diagnostics(call_checks, &mut usage_diagnostics)
             .await;
+        let syntax_errors = std::mem::take(&mut usage_diagnostics.syntax_errors);
         tally += self.emit_all(&usage_diagnostics.finish()).await?;
+        if !syntax_errors.is_empty() {
+            let note = crate::dead_keys::syntax_error_note(&syntax_errors);
+            self.diagnostic_printer.emit(&note).await?;
+        }
 
         if tally.has_issues() {
             return Err(FailedWithErrors(tally).into());
@@ -1153,6 +1161,8 @@ fn effective_usages(
 #[derive(Default)]
 struct UsageDiagnostics {
     findings: BTreeMap<UsageDiagnosticIdentity, OwnedUsageDiagnostic>,
+    /// The syntax errors in the sources of configs with unused keys.
+    syntax_errors: BTreeSet<crate::dead_keys::SyntaxError>,
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
