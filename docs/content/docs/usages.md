@@ -94,7 +94,8 @@ The scan parses each file as its language:
 - **JavaScript and TypeScript,** with JSX and TSX, as React, Next.js and Remix use them;
 - **Vue, Svelte and Astro,** whose scripts, template expressions, Vue's `v-bind(...)` in styles and
   Astro's `define:vars` are read as code, with findings at their place in the original file;
-- **HTML templates,** with Angular interpolations, bound attributes and `translate` pipes;
+- **HTML templates,** with Angular interpolations, bound attributes, `translate` pipes, `@let`, and
+  the control flow blocks `@if`, `@switch` and `@for`;
 - **Typst,** in markup and code;
 - **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#.**
 

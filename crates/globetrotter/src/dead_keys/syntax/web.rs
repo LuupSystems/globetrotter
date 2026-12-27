@@ -1,8 +1,8 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::{Dialect, References, first_syntax_error, parse_region, text, visit};
+use super::{Dialect, References, parse_region, text, visit};
 use std::io;
-use tree_sitter::{Node, Parser, Range};
+use tree_sitter::{Node, Parser};
 
 pub(super) fn visit_template(
     node: Node<'_>,
@@ -25,9 +25,6 @@ pub(super) fn visit_template(
     if dialect == Dialect::Vue && node.kind() == "element" && has_attribute(node, source, "v-pre")?
     {
         return Ok(());
-    }
-    if dialect == Dialect::Html && node.kind() == "text" {
-        return visit_mustaches(node, source, functions, references);
     }
     if dialect == Dialect::Astro && node.kind() == "html_interpolation" {
         let raw = text(node, source)?;
@@ -107,8 +104,7 @@ fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Resul
         }
         "attribute_value"
             if matches!(dialect, Dialect::Vue | Dialect::Html)
-                && (is_expression_attribute(node, source)?
-                    || (dialect == Dialect::Html && text(node, source)?.contains("{{"))) =>
+                && is_expression_attribute(node, source)? =>
         {
             Some(if dialect == Dialect::Html {
                 Dialect::AngularExpression
@@ -201,9 +197,7 @@ fn parse_attribute(
     references: &mut References,
 ) -> io::Result<()> {
     let name = ancestor_attribute_name(node, source)?.unwrap_or("title");
-    let angular_binding =
-        dialect == Dialect::AngularExpression && is_expression_attribute(node, source)?;
-    let prefix = if angular_binding {
+    let prefix = if dialect == Dialect::AngularExpression {
         format!("<p {name}=\"")
     } else {
         "(".to_owned()
@@ -211,17 +205,14 @@ fn parse_attribute(
     // Vue passes the slot's props to parameters, which can have defaults.
     let is_slot = dialect == Dialect::Typescript
         && (name.starts_with('#') || name == "v-slot" || name.starts_with("v-slot:"));
-    let suffix = if angular_binding {
+    let suffix = if dialect == Dialect::AngularExpression {
         "\"></p>"
     } else if is_slot {
         ") => 0"
     } else {
         ")"
     };
-    let (prefix, suffix) = if (dialect == Dialect::AngularExpression && !angular_binding)
-        || name.starts_with('@')
-        || name.starts_with("v-on:")
-    {
+    let (prefix, suffix) = if name.starts_with('@') || name.starts_with("v-on:") {
         ("", "")
     } else {
         (prefix.as_str(), suffix)
@@ -500,63 +491,131 @@ fn script_dialect(
     }
 }
 
-fn visit_mustaches(
-    node: Node<'_>,
+/// What an HTML parser does not read as markup, from its beginning to its end.
+const RAW_TEXT: &[(&str, &str)] = &[
+    ("<!--", "-->"),
+    ("<script>", "</script>"),
+    ("<script ", "</script>"),
+    ("<style>", "</style>"),
+    ("<style ", "</style>"),
+];
+
+/// Reads the expressions in the text of an Angular template and returns the source with blanks
+/// in their place.
+///
+/// They have to be recognized before the HTML is parsed, since a `<` in an expression begins a
+/// tag to an HTML parser.
+pub(super) fn visit_angular_text(
     source: &str,
     functions: &[String],
     references: &mut References,
-) -> io::Result<()> {
-    let mut remaining = text(node, source)?;
-    while let Some(start) = remaining
-        .find("{{")
-        .into_iter()
-        .chain(remaining.find("@let "))
-        .min()
-    {
-        let offset = node.end_byte() - remaining.len() + start;
-        let prefix = source
-            .get(..offset)
-            .ok_or_else(|| io::Error::other("invalid interpolation offset"))?;
-        let mut parser = Parser::new();
-        parser
-            .set_language(&Dialect::AngularExpression.language())
-            .map_err(io::Error::other)?;
-        parser
-            .set_included_ranges(&[Range {
-                start_byte: offset,
-                end_byte: node.end_byte(),
-                start_point: tree_sitter::Point {
-                    row: prefix.bytes().filter(|b| *b == b'\n').count(),
-                    column: prefix.rsplit('\n').next().unwrap_or("").len(),
-                },
-                end_point: node.end_position(),
-            }])
-            .map_err(io::Error::other)?;
-        let tree = parser
-            .parse(source, None)
-            .ok_or_else(|| io::Error::other("interpolation parsing was cancelled"))?;
-        // Everything behind the first block is text to this parser, or the next block.
-        let block = tree
-            .root_node()
-            .named_child(0)
-            .filter(|block| block.end_byte() > offset);
-        let Some(block) = block else {
+) -> io::Result<String> {
+    let mut html = source.to_owned();
+    let mut remaining = source;
+    while let Some(start) = remaining.find(['<', '{', '@']) {
+        let (_, candidate) = remaining.split_at(start);
+        let offset = source.len() - candidate.len();
+        let raw_text = RAW_TEXT
+            .iter()
+            .find(|(open, _)| candidate.starts_with(open));
+        let mut end = 1;
+        if let Some((_, close)) = raw_text {
+            end = candidate.find(close).unwrap_or(end);
+        } else if let Some(expression) = angular_expression(candidate) {
+            let raw = candidate.get(expression.range.clone()).unwrap_or("");
+            let start = offset + expression.range.start;
+            let AngularExpression { prefix, suffix, .. } = expression;
+            merge_expression(
+                &AttributeSource::new(raw, start, prefix, suffix, true),
+                Dialect::AngularExpression,
+                functions,
+                references,
+            )?;
+            html.replace_range(start..start + raw.len(), &" ".repeat(raw.len()));
+            end = expression.range.end;
+        } else if candidate.starts_with("{{") {
             references.add_syntax_error(Some(offset));
-            break;
-        };
-        references.add_syntax_error(first_syntax_error(block));
-        visit(
-            block,
-            source,
-            Dialect::AngularExpression,
-            functions,
-            references,
-        )?;
-        remaining = source
-            .get(block.end_byte()..node.end_byte())
-            .ok_or_else(|| io::Error::other("invalid interpolation range"))?;
+        }
+        (_, remaining) = candidate.split_at(end);
     }
-    Ok(())
+    Ok(html)
+}
+
+/// An expression in the text of an Angular template.
+struct AngularExpression {
+    range: std::ops::Range<usize>,
+    /// What the grammar needs around the text to read it on its own.
+    prefix: &'static str,
+    suffix: &'static str,
+}
+
+/// Returns the expression of the interpolation, the `@let` or the control flow block that `text`
+/// begins with.
+fn angular_expression(text: &str) -> Option<AngularExpression> {
+    if let Some(interpolation) = text.strip_prefix("{{") {
+        let end = "{{".len() + expression_end(interpolation, '}')? + "}}".len();
+        return text
+            .get(..end)?
+            .ends_with("}}")
+            .then_some(AngularExpression {
+                range: 0..end,
+                prefix: "",
+                suffix: "",
+            });
+    }
+    let block = text.strip_prefix('@')?;
+    if block.starts_with("let ") {
+        return Some(AngularExpression {
+            range: 0..text.len() - block.len() + expression_end(block, ';')? + 1,
+            prefix: "",
+            suffix: "",
+        });
+    }
+    // The grammar reads every value as the condition of an `@if`, but some only there.
+    let blocks = [
+        ("if", "@if "),
+        ("else if", "@if "),
+        ("switch", "@if "),
+        ("case", "@if "),
+        ("for", "@for "),
+    ];
+    let (head, prefix) = blocks.iter().find_map(|(name, prefix)| {
+        let head = block.strip_prefix(name)?.trim_start();
+        head.starts_with('(').then_some((head, *prefix))
+    })?;
+    let end = 1 + expression_end(head.get(1..)?, ')')? + 1;
+    let start = text.len() - head.len();
+    let is_block = head.get(end..)?.trim_start().starts_with('{');
+    is_block.then_some(AngularExpression {
+        range: start..start + end,
+        prefix,
+        suffix: " {}",
+    })
+}
+
+/// Returns where the first `end` is that is in no string and no brackets of the expression.
+fn expression_end(expression: &str, end: char) -> Option<usize> {
+    let mut depth = 0_usize;
+    let mut quote = None;
+    let mut characters = expression.char_indices();
+    while let Some((index, character)) = characters.next() {
+        if let Some(open) = quote {
+            if character == '\\' {
+                characters.next();
+            } else if character == open {
+                quote = None;
+            }
+            continue;
+        }
+        match character {
+            '\'' | '"' | '`' => quote = Some(character),
+            _ if depth == 0 && character == end => return Some(index),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth = depth.checked_sub(1)?,
+            _ => {}
+        }
+    }
+    None
 }
 
 fn is_expression_attribute(node: Node<'_>, source: &str) -> io::Result<bool> {

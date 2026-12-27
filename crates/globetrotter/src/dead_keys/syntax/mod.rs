@@ -3,7 +3,7 @@
 use super::GeneratedName;
 use super::source::{CallReference, Dialect, DynamicReference, References};
 use literals::{constructs_string, first_interpolation, literal, literal_prefix};
-use web::visit_template;
+use web::{visit_angular_text, visit_template};
 
 mod angular;
 mod calls;
@@ -52,6 +52,13 @@ impl Dialect {
 pub(super) fn scan(path: &Path, content: &str, functions: &[String]) -> io::Result<References> {
     let mut references = References::default();
     if let Some(dialect) = Dialect::for_path(path) {
+        let html;
+        let content = if dialect == Dialect::Html {
+            html = visit_angular_text(content, functions, &mut references)?;
+            &html
+        } else {
+            content
+        };
         parse_region(content, dialect, None, functions, &mut references)?;
     }
     Ok(references)
