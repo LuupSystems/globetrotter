@@ -210,6 +210,13 @@ fn embedded_calls_map_spans_to_the_original_source() {
             ("app.other".to_owned(), Some(args(&[]))),
         ]
     );
+
+    let source =
+        r#"<template><List #row="{ label = t('app.live') }">{{ label }}</List></template>"#;
+    assert_eq!(
+        shapes("List.vue", source, &["t"])?,
+        [("app.live".to_owned(), Some(args(&[])))]
+    );
 }
 
 /// Dynamic and unrelated calls are not static calls.

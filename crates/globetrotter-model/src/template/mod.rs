@@ -24,7 +24,7 @@ pub struct Analysis {
     pub arguments: BTreeSet<String>,
     /// Names whose values reach the output: interpolated, passed to a helper,
     /// or iterated.
-    /// They include the fields of an item, which are no arguments of the key.
+    /// They include the fields of the innermost item, which are no arguments of the key.
     /// Every language of a key must reference these.
     /// A name that only selects a wording, such as the parameter of a conditional
     /// block, is not one of them: a language without the distinction may leave it out.

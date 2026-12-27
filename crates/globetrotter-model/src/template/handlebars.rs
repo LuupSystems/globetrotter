@@ -120,10 +120,13 @@ impl Walk {
                 if let Some(PathSeg::Named(first)) = segments.get(levels)
                     && !(levels == 0 && self.locals.contains(first))
                 {
-                    if raw.starts_with("@root") || levels >= self.items {
+                    let is_argument = raw.starts_with("@root") || levels >= self.items;
+                    if is_argument {
                         self.analysis.arguments.insert(first.clone());
                     }
-                    if role == Role::Substituted {
+                    // Another language may name a field of an outer item through a block
+                    // parameter, so only fields of the innermost item are compared.
+                    if role == Role::Substituted && (is_argument || levels == 0) {
                         self.analysis.substituted.insert(first.clone());
                     }
                 }
@@ -256,6 +259,15 @@ mod tests {
             want: names(&["first", "items", "label", "user"])
         );
         sim_assert_eq!(have: analysis.arguments, want: names(&["items", "user"]));
+
+        // A field of the outer item is not compared, whichever way it is named.
+        for template in [
+            "{{#each groups as |group|}}{{#each items}}{{../label}}{{/each}}{{/each}}",
+            "{{#each groups as |group|}}{{#each items}}{{group.label}}{{/each}}{{/each}}",
+        ] {
+            let analysis = handlebars(template)?;
+            sim_assert_eq!(have: analysis.substituted, want: names(&["groups", "items"]));
+        }
         Ok(())
     }
 
