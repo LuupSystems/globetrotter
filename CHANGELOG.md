@@ -7,7 +7,7 @@
 - **Breaking: in Typst documents, a string or bracketed segment that ends in a backslash is an error**, since the backslash escapes the closing quote or bracket.
 - **Breaking: in the Rust library, `Language` is no longer an enum.** `Language::En` and the others are constants now, `parse` reads a language from text, and `Language::iter`, `Language::name` and `Language::try_from` for `&str` are gone.
 - **A language can have a script and a region**, as in `pt-BR`, `es-419`, `zh-Hans` and `zh-Hant-TW`.
-- **An error shows only its message and causes.** The place in the source code of `globetrotter` and the hint about backtraces are gone, unless `RUST_BACKTRACE` is set.
+- **An error shows only its message and causes.** The place in the source code of `globetrotter` is only shown with a backtrace, as with `RUST_BACKTRACE=1`.
 - **`lint` reads C++ sources**, `.h` files included. Their string literals, the generated functions, and prefixes such as `t("status." + kind)` count as uses of keys. Calls are not checked against the catalog, since a macro can make another key of them.
 - **In Typst documents, a quoted helper argument and a bracketed segment may hold braces and escaped delimiters**, as in `{{say "{{name}}"}}` and `{{say "a \"quote\""}}`. A `}}` inside one used to end the tag.
 - **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
