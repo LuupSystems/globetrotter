@@ -214,6 +214,9 @@ pub(super) fn decode_escapes(body: &str) -> String {
             Some('r') => decoded.push('\r'),
             Some('t') => decoded.push('\t'),
             Some('\n') => {}
+            Some('\r') => {
+                chars.next_if_eq(&'\n');
+            }
             Some(escape @ ('u' | 'x' | 'U')) => {
                 let braced = chars.next_if_eq(&'{').is_some();
                 let digits: String = if braced {

@@ -60,7 +60,7 @@ pub(super) fn visit_template(
             references,
         );
     }
-    let injected = injected_dialect(node, source, dialect)?;
+    let injected = injected_dialect(node, source, dialect, references)?;
     if let Some(injected) = injected {
         if node.kind() == "attribute_value" {
             return parse_attribute(node, source, injected, functions, references);
@@ -93,7 +93,12 @@ pub(super) fn visit_template(
     Ok(())
 }
 
-fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<Dialect>> {
+fn injected_dialect(
+    node: Node<'_>,
+    source: &str,
+    dialect: Dialect,
+    references: &mut References,
+) -> io::Result<Option<Dialect>> {
     Ok(match node.kind() {
         "frontmatter_js_block" => Some(Dialect::Typescript),
         "raw_text"
@@ -101,7 +106,7 @@ fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Resul
                 .parent()
                 .is_some_and(|parent| parent.kind() == "script_element") =>
         {
-            script_dialect(node.parent(), source, dialect)?
+            script_dialect(node.parent(), source, dialect, references)?
         }
         "raw_text"
             if node
@@ -131,10 +136,12 @@ fn has_attribute(node: Node<'_>, source: &str, name: &str) -> io::Result<bool> {
         .any(|(key, _)| *key == name))
 }
 
-/// Reads the inline template of a component, as in `template: "<p>{{ t('title') }}</p>"`.
+/// Reads an inline template, as in `template: "<p>{{ t('title') }}</p>"`.
 ///
-/// The template in Angular's `@Component` is read like an Angular file, and any other like one
-/// for Vue.
+/// That of Angular's `@Component` is read like a template file.
+/// Any other string with this name can be something else than a template of the application, so
+/// only the string literals in it count, which Vue's syntax finds, and not its calls.
+/// The same goes for a string with a `${…}`, which can be a part of a key.
 pub(super) fn visit_inline_template(
     node: Node<'_>,
     source: &str,
@@ -149,52 +156,65 @@ pub(super) fn visit_inline_template(
     if !is_script || node.kind() != "pair" {
         return Ok(());
     }
-    let (Some(key), Some(template)) = (
+    let (Some(key), Some(value)) = (
         node.child_by_field_name("key"),
         node.child_by_field_name("value").map(unwrap_expression),
     ) else {
         return Ok(());
     };
-    if text(key, source)? != "template" || !is_string(template) {
+    if text(key, source)?.trim_matches(['"', '\'']) != "template" || !is_string(value) {
         return Ok(());
     }
 
-    let is_angular = std::iter::successors(node.parent(), Node::parent)
-        .any(|parent| parent.kind() == "decorator");
+    let is_angular = is_component_metadata(node.parent(), source)?;
+    // The grammar for Vue reads text only inside of an element.
     let (dialect, prefix, suffix) = if is_angular {
         (Dialect::Html, "", "")
     } else {
         (Dialect::Vue, "<template>", "</template>")
     };
-    let mut html = EmbeddedSource {
+    let mut template = EmbeddedSource {
         text: String::new(),
         offsets: Vec::new(),
     };
-    html.push(prefix, template.start_byte());
+    template.push(prefix, value.start_byte());
     let mut is_complete = true;
-    let mut cursor = template.walk();
-    for part in template.named_children(&mut cursor) {
+    let mut cursor = value.walk();
+    for part in value.named_children(&mut cursor) {
         let raw = text(part, source)?;
         match part.kind() {
             "string_fragment" => {
-                for (index, character) in raw.char_indices() {
-                    html.push(&character.to_string(), part.start_byte() + index);
-                }
+                template.text.push_str(raw);
+                template.offsets.extend(part.byte_range());
             }
-            "escape_sequence" => html.push(&decode_escapes(raw), part.start_byte()),
+            "escape_sequence" => template.push(&decode_escapes(raw), part.start_byte()),
             _ => is_complete = false,
         }
     }
-    html.push(suffix, template.end_byte());
-    html.offsets.push(template.end_byte());
+    template.push(suffix, value.end_byte());
+    template.offsets.push(value.end_byte());
 
-    let calls = references.calls.len();
-    merge_expression(&html, dialect, functions, references)?;
-    if !is_complete {
-        // The value of a `${…}` can be a part of any key or argument.
-        references.calls.truncate(calls);
-    }
-    Ok(())
+    let functions = if is_angular && is_complete {
+        functions
+    } else {
+        &[]
+    };
+    merge_expression(&template, dialect, functions, references)
+}
+
+/// Returns whether an object is the argument of Angular's `@Component`.
+fn is_component_metadata(object: Option<Node<'_>>, source: &str) -> io::Result<bool> {
+    let call = object
+        .and_then(|object| object.parent())
+        .and_then(|arguments| arguments.parent())
+        .filter(|call| {
+            call.parent()
+                .is_some_and(|parent| parent.kind() == "decorator")
+        });
+    let function = call.and_then(|call| call.child_by_field_name("function"));
+    function.map_or(Ok(false), |function| {
+        Ok(text(function, source)? == "Component")
+    })
 }
 
 /// Maps offsets in code that is embedded in a file back to that file.
@@ -536,6 +556,7 @@ fn script_dialect(
     node: Option<Node<'_>>,
     source: &str,
     outer: Dialect,
+    references: &mut References,
 ) -> io::Result<Option<Dialect>> {
     let Some(node) = node else { return Ok(None) };
     let attributes = attributes(node, source)?;
@@ -565,9 +586,11 @@ fn script_dialect(
         } else {
             Dialect::Javascript
         })),
-        Some(lang) => Err(io::Error::other(format!(
-            "unsupported script language `{lang}` in usage source"
-        ))),
+        // No parser knows the language, so the script is a part of the file that is not read.
+        Some(_) => {
+            references.add_syntax_error(Some(node.start_byte()));
+            Ok(None)
+        }
     }
 }
 

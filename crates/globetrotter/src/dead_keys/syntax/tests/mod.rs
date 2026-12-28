@@ -1256,3 +1256,75 @@ fn unrelated_templates_in_objects_and_calls_are_not_dynamic_usages() {
     assert!(references.dynamic.is_empty());
     assert_eq!(references.calls, Vec::new());
 }
+
+/// The template of an Angular component is read like a file, and its findings point into the
+/// script.
+#[test_util::test]
+fn inline_templates_of_angular_components_are_templates() {
+    let source = indoc::indoc! {r#"
+        @Component({
+          selector: "app-cart",
+          template: `
+            @if (count < 2) { ä {{ "app.block" | t }} }
+            <p [title]="t('app.bound')">{{ t('app.' + kind) }}</p>
+          `,
+        })
+        export class CartComponent {}
+    "#};
+    let escaped = r"@Component({ 'template': '<p>{{ \'app.block\' | t }}{{ t(\'app.bound\') }}</p>' }) class A {}";
+    let vue = format!("<template><p>x</p></template><script lang=\"ts\">{source}</script>");
+    for (name, source, dynamic) in [
+        ("cart.ts", source, 1),
+        ("cart.js", source, 1),
+        ("cart.vue", vue.as_str(), 1),
+        ("cart.ts", escaped, 0),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        let mut calls: Vec<_> = references
+            .calls
+            .iter()
+            .map(|call| (call.key.as_str(), source.get(call.span.clone())))
+            .collect();
+        calls.sort_unstable();
+        let quoted = |key: &str| {
+            let index = source.find(key).unwrap_or_default();
+            let quote = if name == "cart.ts" && dynamic == 0 {
+                2
+            } else {
+                1
+            };
+            source.get(index - quote..index + key.len() + quote)
+        };
+        assert_eq!(
+            calls,
+            ["app.block", "app.bound"].map(|key| (key, quoted(key))),
+            "{source}"
+        );
+        assert_eq!(references.dynamic.len(), dynamic, "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
+/// Other strings can be anything, so their literals count and their calls are not checked.
+#[test_util::test]
+fn other_inline_templates_are_only_evidence() {
+    for source in [
+        r#"defineComponent({ template: `<p :title="$t('app.live')">{{ t("app." + kind) }}</p>` })"#,
+        "createApp({ template: '{{ $t(\"app.live\") }}' })",
+        r#"sendMail({ template: '<p>{{ t("app.live") }}</p><script lang="coffee">x</script>' })"#,
+        r#"@Component({ providers: [{ template: '<p>{{ t("app.live") }}</p>' }] }) class A {}"#,
+        // The inserted value can be a part of a key.
+        r#"@Component({ template: `{{ t("app.live") }}{{ t("app.${section}title") }}` }) class A {}"#,
+        // A backslash joins the lines of a string.
+        "createApp({ template: '<p>{{ $t(\"app.\\\r\nlive\") }}</p>' })",
+    ] {
+        let references = scan(Path::new("app.ts"), source, &["t".into(), "$t".into()])?;
+        assert!(references.literals.contains("app.live"), "{source}");
+        assert_eq!(references.calls, Vec::new(), "{source}");
+        assert!(references.dynamic.is_empty(), "{source}");
+    }
+
+    let source = r#"new HtmlWebpackPlugin({ template: "./src/index.html" })"#;
+    let references = scan(Path::new("webpack.config.js"), source, &["t".into()])?;
+    assert_eq!(references.syntax_error, None);
+}

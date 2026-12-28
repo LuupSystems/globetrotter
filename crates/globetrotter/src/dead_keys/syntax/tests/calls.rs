@@ -219,43 +219,6 @@ fn embedded_calls_map_spans_to_the_original_source() {
     );
 }
 
-/// The inline template of a component is read like a template in a file of its own.
-#[test_util::test]
-fn calls_in_inline_templates_map_spans_to_the_script() {
-    let count = args(&[("count", "count: 1 < 2", ArgumentValue::Other)]);
-    let calls = [
-        ("app.live".to_owned(), Some(count)),
-        ("app.other".to_owned(), Some(args(&[]))),
-    ];
-    for source in [
-        r#"defineComponent({ template: `<p :title='t("app.live", { count: 1 < 2 })'>ä {{ t("app.other") }}</p>` });"#,
-        r#"createApp({ template: '<p>{{ t("app.live", { count: 1 < 2 }) + t(\'app.other\') }}</p>' });"#,
-    ] {
-        assert_eq!(shapes("cart.ts", source, &["t"])?, calls, "{source}");
-        assert_eq!(shapes("cart.js", source, &["t"])?, calls, "{source}");
-    }
-
-    // An Angular template has control flow blocks and pipes, whose arguments are not read.
-    let source = indoc::indoc! {r#"
-        @Component({
-          selector: "app-cart",
-          template: `
-            @if (count < 2) { <p [title]="'app.live' | t"></p> }
-            {{ t("app.other") }}
-          `,
-        })
-        export class CartComponent {}
-    "#};
-    let keys = ["app.live", "app.other"].map(|key| (key.to_owned(), None));
-    let mut have = shapes("cart.ts", source, &["t"])?;
-    have.sort_by(|(a, _), (b, _)| a.cmp(b));
-    assert_eq!(have, keys);
-
-    // An inserted value can be a part of a key, so the calls are not checked.
-    let source = r#"createApp({ template: `<p>{{ t("${prefix}title") }}</p>` });"#;
-    assert_eq!(shapes("cart.ts", source, &["t"])?, Vec::new());
-}
-
 /// Dynamic and unrelated calls are not static calls.
 #[test_util::test]
 fn dynamic_and_unrelated_calls_are_not_static_calls() {
