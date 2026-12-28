@@ -117,7 +117,7 @@ fn cpp_strings_and_macros_hold_keys() {
 fn cpp_calls_build_keys_from_prefixes() {
     for (source, prefix) in [
         (r#"auto text = t("app." + kind);"#, Some("app.")),
-        (r#"auto text = texts->t("app."s + kind);"#, Some("app.")),
+        (r#"auto text = texts->t(("app."s) + kind);"#, Some("app.")),
         (
             r#"auto text = i18n::t(std::string("app.") + kind + ".title");"#,
             Some("app."),

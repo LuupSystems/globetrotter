@@ -163,6 +163,7 @@ fn string_operand<'a>(node: Node<'a>, source: &str, dialect: Dialect) -> io::Res
     if dialect != Dialect::Cpp {
         return Ok(node);
     }
+    let node = unwrap_expression(node);
     let literal = match node.kind() {
         "user_defined_literal" if text(node, source)?.ends_with(r#""s"#) => node.named_child(0),
         "call_expression" => {
