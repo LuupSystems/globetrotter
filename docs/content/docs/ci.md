@@ -22,10 +22,12 @@ When the generated files are committed, run all three and fail on a difference:
 globetrotter format --check
 globetrotter lint
 globetrotter
+git add --intent-to-add generated/
 git diff --exit-code -- generated/
 ```
 
-Replace `generated/` with the output paths of your config. The check runs the same config as
+Replace `generated/` with the output paths of your config. `git add --intent-to-add` makes a generated
+file that nobody committed count as a difference too. The check runs the same config as
 developers do, so it needs no second list of the expected keys.
 
 ## GitHub Actions
@@ -38,7 +40,10 @@ files. Update the pin and the generated files together:
 "github:LuupSystems/globetrotter" = "0.1.0"
 ```
 
-This job installs the released binary with it:
+If the project has a `mise.lock`, run `mise lock` and commit that file too, since the job installs only
+what is locked.
+
+This job installs the released binary:
 
 ```yaml {title=".github/workflows/translations.yaml"}
 name: translations
@@ -64,11 +69,9 @@ jobs:
       - name: Verify generated files
         run: |
           globetrotter
+          git add --intent-to-add generated/
           git diff --exit-code -- generated/
 ```
-
-`cargo install --locked globetrotter-cli` works too, but it compiles the parsers of all languages,
-which can take longer than the 10 minutes of this job.
 
 ## Generate instead of commit
 
