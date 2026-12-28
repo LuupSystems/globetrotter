@@ -561,10 +561,7 @@ fn angular_expression(template: &str) -> Option<AngularExpression<'_>> {
         })
     };
     if template.starts_with("{{") {
-        let mut tags = template.match_indices('<').map(|(index, _)| index);
-        let tag = tags.find(|&index| template.get(index..).is_some_and(begins_tag));
-        let text = template.get(..tag.unwrap_or(template.len()))?;
-        return interpolation_or_let(expression_end(text, "}}")?);
+        return interpolation_or_let(expression_end(template, "}}")?);
     }
     if template.starts_with("@let ") {
         return interpolation_or_let(expression_end(template, ";")?);
@@ -596,11 +593,16 @@ fn angular_expression(template: &str) -> Option<AngularExpression<'_>> {
 
 /// Returns the end of the first `close` in `text` that is in no string.
 /// A closing parenthesis is the one that belongs to the first opening one.
+/// An interpolation has no end if a tag begins before it, even in a string.
 fn expression_end(text: &str, close: &str) -> Option<usize> {
     let mut depth = 0_usize;
     let mut quote = None;
     let mut characters = text.char_indices();
     while let Some((index, character)) = characters.next() {
+        let rest = text.get(index..)?;
+        if close == "}}" && begins_tag(rest) {
+            return None;
+        }
         if let Some(open) = quote {
             if character == '\\' {
                 characters.next();
@@ -613,7 +615,7 @@ fn expression_end(text: &str, close: &str) -> Option<usize> {
             '\'' | '"' | '`' => quote = Some(character),
             '(' => depth += 1,
             ')' if depth > 1 => depth -= 1,
-            _ if text.get(index..)?.starts_with(close) => return Some(index + close.len()),
+            _ if rest.starts_with(close) => return Some(index + close.len()),
             _ => {}
         }
     }
@@ -633,13 +635,20 @@ fn tag_end(markup: &str) -> Option<usize> {
     if markup.starts_with("<!--") {
         return markup.find("-->");
     }
-    let end = expression_end(markup, ">")?;
+    // Unlike in an expression, a backslash in an attribute is a character like any other.
+    let mut quote = None;
+    let end = markup.find(|character| {
+        match quote {
+            Some(open) if open == character => quote = None,
+            None if matches!(character, '\'' | '"') => quote = Some(character),
+            _ => {}
+        }
+        quote.is_none() && character == '>'
+    })? + 1;
     let (tag, content) = markup.split_at(end);
     let name = tag.split(['<', '>']).nth(1)?.split_whitespace().next()?;
-    if !["script", "style"]
-        .iter()
-        .any(|raw| name.eq_ignore_ascii_case(raw))
-    {
+    let mut raw_text = ["script", "style"].iter();
+    if !raw_text.any(|raw| name.eq_ignore_ascii_case(raw)) {
         return Some(end);
     }
     let mut tags = content.match_indices("</");
