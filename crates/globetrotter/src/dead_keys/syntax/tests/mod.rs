@@ -669,6 +669,12 @@ fn collects_the_called_functions() {
             Target::Cpp,
             "inbox_title",
         ),
+        (
+            "main.cpp",
+            r#"int main() { show(translations::inbox_string("Ada")); }"#,
+            Target::Cpp,
+            "inbox_string",
+        ),
         // C++ functions are also passed on, and used in macros.
         (
             "main.cc",

@@ -417,10 +417,10 @@ mod tests {
     #[test_util::test]
     fn only_reliable_calls_are_checked() -> eyre::Result<()> {
         let source = br#"t("gone"); t("gone." + kind);"#;
-        for (name, comment, is_checked) in [
-            ("app.js", &b"// UTF-8\n"[..], true),
-            ("app.js", b"// Latin-1: \xfc\n", false),
-            ("app.cpp", b"// UTF-8\n", false),
+        for (name, comment, checked) in [
+            ("app.js", &b"// UTF-8\n"[..], vec![(1, 1)]),
+            ("app.js", b"// Latin-1: \xfc\n", vec![]),
+            ("app.cpp", b"// UTF-8\n", vec![]),
         ] {
             let dir = temp_dir("checked-calls")?;
             std::fs::write(dir.join(name), [comment, source].concat())?;
@@ -429,7 +429,11 @@ mod tests {
                 ..UsageConfig::default()
             };
             let scan = super::scan_config(&[], &usages, &BTreeSet::new())?;
-            assert_eq!(!scan.calls.is_empty(), is_checked, "{name}: {comment:?}");
+            let counts = scan.calls.iter();
+            let counts: Vec<_> = counts
+                .map(|source| (source.calls.len(), source.prefixes.len()))
+                .collect();
+            assert_eq!(counts, checked, "{name}: {comment:?}");
             std::fs::remove_dir_all(dir)?;
         }
         Ok(())

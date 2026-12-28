@@ -127,7 +127,7 @@ fn cpp_calls_build_keys_from_prefixes() {
             r#"TEST_CASE("texts") { CHECK(t("app." + kind) == "Live"); }"#,
             Some("app."),
         ),
-        (r#"auto text = t(name("app.") + kind);"#, None),
+        (r#"auto text = t(config.getString("app.") + kind);"#, None),
         (r#"#pragma t("app." + kind)"#, None),
         (r#"#define TEXT(kind) t("app." + kind)"#, None),
     ] {

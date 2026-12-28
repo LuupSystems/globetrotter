@@ -91,12 +91,7 @@ pub(super) fn literal(
     source: &str,
     dialect: Dialect,
 ) -> io::Result<Option<String>> {
-    let mut node = unwrap_expression(node);
-    if dialect == Dialect::Cpp
-        && let Some(string) = string_object(node, source)?
-    {
-        node = string;
-    }
+    let node = unwrap_expression(node);
     if matches!(dialect, Dialect::Python | Dialect::Cpp) && node.kind() == "concatenated_string" {
         let mut value = String::new();
         let mut cursor = node.walk();
@@ -161,26 +156,26 @@ pub(super) fn literal(
     ))
 }
 
-/// Returns the literal of a C++ string object, such as `"inbox."s` or `std::string("inbox.")`.
-/// C++ adds a string to such an object, since it cannot add two literals.
-fn string_object<'a>(node: Node<'a>, source: &str) -> io::Result<Option<Node<'a>>> {
+/// Returns the literal of a C++ string object, such as `"inbox."s` or `std::string("inbox.")`,
+/// and every other operand of a concatenation as it is.
+/// C++ adds strings to such an object, since it cannot add two literals.
+fn string_operand<'a>(node: Node<'a>, source: &str, dialect: Dialect) -> io::Result<Node<'a>> {
+    if dialect != Dialect::Cpp {
+        return Ok(node);
+    }
     let literal = match node.kind() {
-        "user_defined_literal" => node.named_child(0),
+        "user_defined_literal" if text(node, source)?.ends_with(r#""s"#) => node.named_child(0),
         "call_expression" => {
-            let Some(function) = node.child_by_field_name("function") else {
-                return Ok(None);
-            };
-            let arguments = node.child_by_field_name("arguments");
-            let is_string = text(function, source)?
-                .to_ascii_lowercase()
-                .ends_with("string");
-            arguments
+            let function = node.child_by_field_name("function");
+            let function = function.map(|name| text(name, source)).transpose()?;
+            let is_string = matches!(function, Some("std::string" | "string" | "QString"));
+            node.child_by_field_name("arguments")
                 .filter(|arguments| is_string && arguments.named_child_count() == 1)
                 .and_then(|arguments| arguments.named_child(0))
         }
         _ => None,
     };
-    Ok(literal.filter(|literal| is_string(*literal)))
+    Ok(literal.unwrap_or(node))
 }
 
 fn string_body(raw: &str, dialect: Dialect) -> Option<(&str, bool)> {
@@ -271,7 +266,7 @@ pub(super) fn constructs_string(
         {
             child.named_child(0).unwrap_or(child)
         } else {
-            child
+            string_operand(child, source, dialect)?
         };
         if literal(child, source, dialect)?.is_some() || constructs_string(child, source, dialect)?
         {
@@ -379,7 +374,7 @@ pub(super) fn literal_prefix(
             .child_by_field_name("left")
             .or_else(|| node.named_child(0))
         {
-            Some(left) => literal_prefix(left, source, dialect),
+            Some(left) => literal_prefix(string_operand(left, source, dialect)?, source, dialect),
             None => Ok(None),
         };
     }
