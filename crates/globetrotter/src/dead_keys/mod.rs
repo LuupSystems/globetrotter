@@ -187,6 +187,31 @@ fn source_files(
     Ok(Some(builder.build()))
 }
 
+/// The text of a source file.
+///
+/// Old C and C++ files are often in another encoding than UTF-8, mostly because of a comment,
+/// so a file is read as far as the two agree.
+struct SourceText {
+    content: String,
+    /// Where the first byte is that is no UTF-8.
+    undecoded: Option<usize>,
+}
+
+impl SourceText {
+    fn read(path: &Path) -> std::io::Result<Self> {
+        Ok(match String::from_utf8(std::fs::read(path)?) {
+            Ok(content) => Self {
+                content,
+                undecoded: None,
+            },
+            Err(err) => Self {
+                content: String::from_utf8_lossy(err.as_bytes()).into_owned(),
+                undecoded: Some(err.utf8_error().valid_up_to()),
+            },
+        })
+    }
+}
+
 pub(crate) fn scan_config(
     keys: &[DefinedKey],
     usages: &UsageConfig,
@@ -221,14 +246,7 @@ pub(crate) fn scan_config(
                 path.display()
             )));
         }
-        // Old C and C++ files are often in another encoding, mostly because of a comment.
-        let (content, undecoded) = match String::from_utf8(std::fs::read(&path)?) {
-            Ok(content) => (content, None),
-            Err(err) => (
-                String::from_utf8_lossy(err.as_bytes()).into_owned(),
-                Some(err.utf8_error().valid_up_to()),
-            ),
-        };
+        let SourceText { content, undecoded } = SourceText::read(&path)?;
         let mut references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
         references.add_syntax_error(undecoded);
