@@ -115,8 +115,9 @@ Ordinary `#` comments above a key or table move with it when sorting. One direct
 entry of a table stays at the end of that table if a blank line or the end of the file follows. A
 blank line after a comment does not make it belong to the file.
 
-The line endings of a file are kept, so a checkout with CRLF, as Git for Windows makes it, is as
-formatted as one with LF.
+The line endings of a file are kept, so a checkout with CRLF, as Git for Windows can make it, is as
+formatted as one with LF. If a file has both, the first one decides, except for the line breaks inside
+a translation.
 
 ### File-level comments
 

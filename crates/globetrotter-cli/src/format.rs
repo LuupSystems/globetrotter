@@ -151,19 +151,8 @@ impl crate::Globetrotter {
 /// Blank lines between language keys are removed and sections are separated by
 /// exactly one blank line, but a single blank line between two comment paragraphs
 /// is preserved, so the result is clean and idempotent.
-/// The result has the line endings of the input, or those of its first line if they differ.
+/// The result has the line endings of the input.
 fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
-    let first_line = input.split_inclusive('\n').next().unwrap_or_default();
-    let formatted = format_lines(&input.replace("\r\n", "\n"), order)?;
-    Ok(if first_line.ends_with("\r\n") {
-        formatted.replace('\n', "\r\n")
-    } else {
-        formatted
-    })
-}
-
-/// Formats a document whose lines end with LF.
-fn format_lines(input: &str, order: SortOrder) -> eyre::Result<String> {
     // Validate the original source before extracting comments so invalid input
     // still reports errors at its original locations.
     let mut doc: DocumentMut = input.parse()?;
@@ -171,36 +160,55 @@ fn format_lines(input: &str, order: SortOrder) -> eyre::Result<String> {
     if !file_comments.is_empty() {
         doc = body.parse()?;
     }
-    let input = if file_comments.is_empty() {
+    let source = if file_comments.is_empty() {
         input
     } else {
         &body
     };
     let mut state = SortState {
-        input,
+        input: source,
         order,
-        comments: take_comments_between_tables(&mut doc, input),
+        comments: take_comments_between_tables(&mut doc, source),
         position: 0,
         first_header: doc.get_values().is_empty(),
     };
     let root = doc.as_table_mut();
     let comments = state.take_comments(root);
     sort_table(root, &mut state);
-    append_comments(root, &comments.below_last_entry, input);
-    let formatted = doc.to_string();
-    if file_comments.is_empty() {
-        Ok(formatted)
-    } else {
+    append_comments(root, &comments.below_last_entry, source);
+    let mut formatted = doc.to_string();
+    if !file_comments.is_empty() {
         // Document trailing decor can contain blank lines even without keys.
         // The file header owns the spacing before the rest of the document.
-        Ok(format!(
+        formatted = format!(
             indoc::indoc! {r"
                 {file_comments}
                 {}"},
-            formatted.trim_start_matches([' ', '\t', '\n']),
+            formatted.trim_start_matches([' ', '\t', '\r', '\n']),
             file_comments = file_comments,
-        ))
+        );
     }
+    Ok(keep_line_endings(input, &formatted))
+}
+
+/// Replaces every line break of `formatted` with the first one of `input`.
+///
+/// Line breaks inside a multiline string belong to the translation and stay as they are.
+fn keep_line_endings(input: &str, formatted: &str) -> String {
+    let input = Source::new(input);
+    let line_break = input
+        .lex()
+        .find(|token| token.kind() == TokenKind::Newline)
+        .and_then(|token| input.get(token))
+        .map_or("\n", |line_break| line_break.as_str());
+    let formatted = Source::new(formatted);
+    formatted
+        .lex()
+        .filter_map(|token| match token.kind() {
+            TokenKind::Newline => Some(line_break),
+            _ => formatted.get(token).map(|text| text.as_str()),
+        })
+        .collect()
 }
 
 /// Separates file comments from the source without inspecting string contents.
@@ -241,7 +249,10 @@ fn extract_file_comments(input: &str) -> eyre::Result<(String, String)> {
         body.push_str(before_content);
 
         remaining = if standalone {
-            after.strip_prefix('\n').unwrap_or(after)
+            after
+                .strip_prefix("\r\n")
+                .or_else(|| after.strip_prefix('\n'))
+                .unwrap_or(after)
         } else {
             after
         };
@@ -745,11 +756,10 @@ mod tests {
 
     #[test_util::test]
     fn file_comment_text_and_paragraph_breaks_are_verbatim() {
-        // Explicit escapes keep significant spaces and tabs visible.
-        let input =
-            indoc::indoc! {"[a]\nen = \"A\"\n  #!  Grüße!  \t\n#!\n\t#!\tSecond paragraph.  "};
-        let want =
-            indoc::indoc! {"  #!  Grüße!  \t\n#!\n\t#!\tSecond paragraph.  \n\n[a]\nen = \"A\"\n"};
+        // Explicit escapes keep significant spaces, tabs, and CRLF visible.
+        let input = indoc::indoc! {"[a]\r\nen = \"A\"\r\n  #!  Grüße!  \t\r\n#!\r\n\t#!\tSecond paragraph.  "};
+        assert!(input.contains("\r\n"));
+        let want = indoc::indoc! {"  #!  Grüße!  \t\r\n#!\r\n\t#!\tSecond paragraph.  \r\n\r\n[a]\r\nen = \"A\"\r\n"};
         let have = format_str(input, SortOrder::Ascending)?;
         sim_assert_eq!(have: have, want: want);
         sim_assert_eq!(have: format_str(&have, SortOrder::Ascending)?, want: want);
@@ -784,14 +794,14 @@ mod tests {
             # Last entry.
         "#};
         let crlf = |text: &str| text.replace('\n', "\r\n");
-
         sim_assert_eq!(have: format_str(input, SortOrder::Ascending)?, want: want);
         sim_assert_eq!(have: format_str(&crlf(input), SortOrder::Ascending)?, want: crlf(want));
         sim_assert_eq!(have: format_str(&crlf(want), SortOrder::Ascending)?, want: crlf(want));
 
-        // The first line decides about a file with both.
-        let mixed = crlf(input).replace("one\r\n", "one\n");
-        sim_assert_eq!(have: format_str(&mixed, SortOrder::Ascending)?, want: crlf(want));
+        // In a file with both, the first line break decides about all but those of a translation.
+        let mixed = |text: &str| crlf(text).replace("one\r\n", "one\n");
+        let input = mixed(input).replace("\r\n[a]", "\n[a]");
+        sim_assert_eq!(have: format_str(&input, SortOrder::Ascending)?, want: mixed(want));
     }
 
     #[test_util::test]
