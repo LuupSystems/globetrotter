@@ -722,3 +722,56 @@ fn sources_are_read_past_syntax_errors() {
     assert!(note.contains("0.ts:2:"), "{stderr}");
     assert!(note.contains("and 1 more"), "{stderr}");
 }
+
+/// An unused key names the files that contain it, but that no parser reads.
+#[test_util::test]
+fn unread_files_are_named_with_the_unused_key() {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    write(
+        dir,
+        "globetrotter.yaml",
+        indoc::indoc! {"
+            version: 1
+            configs:
+              web:
+                languages: [en]
+                inputs: [src/catalog.toml]
+                usages: {roots: [src/web]}
+              docs:
+                languages: [en]
+                inputs: [src/catalog.toml]
+                usages: {roots: [src]}
+        "},
+    )?;
+    let catalog = indoc::indoc! {r#"
+        [cart.submit]
+        en = "Submit"
+        [cart.unused]
+        en = "Unused"
+        [title]
+        en = "Title"
+    "#};
+    write(dir, "src/catalog.toml", catalog)?;
+    write(
+        dir,
+        "src/web/page.mdx",
+        r#"<h1 title="title">{t("cart.submit")}</h1>"#,
+    )?;
+    write(dir, "src/build.gradle.kts", r#"t("cart.other")"#)?;
+    write(dir, "src/docs/page.blade.php", "{{ __('cart.submit') }}")?;
+    std::fs::write(dir.join("src/image.png"), b"cart.unused \xff")?;
+
+    let output = lint(dir, &dir.join("globetrotter.yaml"), &[])?;
+    let stderr = String::from_utf8(output.stderr)?.replace('\\', "/");
+    let findings: Vec<_> = stderr.split("warning[unused-key]").skip(1).collect();
+    let [submit, unused, title] = findings.as_slice() else {
+        color_eyre::eyre::bail!("expected three unused keys: {stderr}");
+    };
+    // The two configs have other roots, and the finding is about both.
+    assert!(submit.contains("web/page.mdx"), "{stderr}");
+    assert!(submit.contains("docs/page.blade.php"), "{stderr}");
+    assert!(!submit.contains("catalog.toml\n"), "{stderr}");
+    assert!(!unused.contains("not read"), "{stderr}");
+    assert!(!title.contains("not read"), "{stderr}");
+}

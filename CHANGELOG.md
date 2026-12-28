@@ -9,6 +9,8 @@
 - **A language can have a script and a region**, as in `pt-BR`, `es-419`, `zh-Hans` and `zh-Hant-TW`.
 - **An error shows only its message and causes.** The place in the source code of `globetrotter` is only shown with a backtrace, as with `RUST_BACKTRACE=1`.
 - **`lint` reads C++ sources**, `.h` files included. Their string literals, the generated functions, and prefixes such as `t("status." + kind)` count as uses of keys. Calls are not checked against the catalog, since a macro can make another key of them.
+- **`lint` names the files that contain an unused key but are not read**, such as `.mdx`, `.erb` and `.blade.php`, so that a key they need is not deleted by mistake.
+- **`lint` also reads `.kts`, `.rake` and `.phtml` files.** Keys that only they use were reported as unused.
 - **In Typst documents, a quoted helper argument and a bracketed segment may hold braces and escaped delimiters**, as in `{{say "{{name}}"}}` and `{{say "a \"quote\""}}`. A `}}` inside one used to end the tag.
 - **A syntax error in a source file no longer stops `lint`.** That includes valid syntax that the parsers do not know, such as `export * from "./data.json" with { type: "json" }`. The scan reads on behind it, and a note names such files if a key is reported as unused.
 - **`lint` understands Handlebars sections**, such as `{{#items}}{{price}}{{/items}}`. The argument is no longer reported as unused, nor the fields of its items as undeclared.

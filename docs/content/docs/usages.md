@@ -99,10 +99,16 @@ The scan parses each file as its language:
   the control flow blocks `@if`, `@switch` and `@for`;
 - **Typst,** in markup and code;
 - **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#;**
-- **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files.
+- **C++,** in source, header, module and template files, `.h` included.
 
-Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
-files with an ignore rule.
+Files of other types, such as MDX, Razor and ERB, are not read as code, and neither are the
+expressions of Blade templates. They are only searched for the keys that are reported as unused, up to
+a size of 4 MiB. The finding names up to three files that contain the key, so that you can check them
+before you delete it. A key without a dot, such as `title`, has to be in quotes there, since any text
+can contain the word.
+
+Server template engines that write HTML files, such as Jinja and Django templates, are not supported:
+exclude their files with an ignore rule.
 
 In a template, a plain attribute of a component is an argument, so the key in
 `<Button label-key="cart.submit" />` counts. In an HTML element, as in `<p title="cart.submit">`, it is
