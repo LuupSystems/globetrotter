@@ -187,6 +187,31 @@ fn source_files(
     Ok(Some(builder.build()))
 }
 
+/// The text of a source file.
+///
+/// Old C and C++ files are often in another encoding than UTF-8, mostly because of a comment,
+/// so a file is read as far as the two agree.
+struct SourceText {
+    content: String,
+    /// Where the first byte is that is no UTF-8.
+    undecoded: Option<usize>,
+}
+
+impl SourceText {
+    fn read(path: &Path) -> std::io::Result<Self> {
+        Ok(match String::from_utf8(std::fs::read(path)?) {
+            Ok(content) => Self {
+                content,
+                undecoded: None,
+            },
+            Err(err) => Self {
+                content: String::from_utf8_lossy(err.as_bytes()).into_owned(),
+                undecoded: Some(err.utf8_error().valid_up_to()),
+            },
+        })
+    }
+}
+
 pub(crate) fn scan_config(
     keys: &[DefinedKey],
     usages: &UsageConfig,
@@ -221,9 +246,10 @@ pub(crate) fn scan_config(
                 path.display()
             )));
         }
-        let content = std::fs::read_to_string(&path)?;
-        let references = source::scan(&path, &content, &usages.functions)
+        let SourceText { content, undecoded } = SourceText::read(&path)?;
+        let mut references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
+        references.add_syntax_error(undecoded);
         if let Some(offset) = references.syntax_error {
             syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
         }
@@ -247,25 +273,23 @@ pub(crate) fn scan_config(
                     .filter_map(|usage| usage.prefix.clone()),
             );
         }
-        // Text scans infer prefixes without call context, so only prefixes from recognized
-        // calls are checked against the catalog.
-        let prefixes: Vec<_> = if cfg!(feature = "tree-sitter") {
-            references
-                .dynamic
-                .iter()
+        // A key that was not decoded is another one than the source names.
+        let is_checkable = undecoded.is_none()
+            && source::Dialect::for_path(&path).is_some_and(source::Dialect::has_checkable_calls);
+        if is_checkable {
+            let prefixes = references.dynamic.iter();
+            let prefixes: Vec<_> = prefixes
                 .filter(|usage| usage.prefix.is_some())
                 .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if !references.calls.is_empty() || !prefixes.is_empty() {
-            calls.push(call_checks::CallSource {
-                path: path.clone(),
-                content: content.clone(),
-                calls: references.calls,
-                prefixes,
-            });
+                .collect();
+            if !references.calls.is_empty() || !prefixes.is_empty() {
+                calls.push(call_checks::CallSource {
+                    path: path.clone(),
+                    content: content.clone(),
+                    calls: references.calls,
+                    prefixes,
+                });
+            }
         }
         if usages.dynamic != DynamicUsages::Allow && !references.dynamic.is_empty() {
             dynamic.push(DynamicSource {
@@ -318,7 +342,8 @@ pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagno
 mod tests {
     use super::{DefinedKey, find_unused_keys};
     #[cfg(feature = "tree-sitter")]
-    use crate::config::usages::{DynamicUsages, UsageConfig};
+    use crate::config::usages::DynamicUsages;
+    use crate::config::usages::UsageConfig;
     use color_eyre::eyre;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
@@ -386,7 +411,63 @@ mod tests {
         Ok(())
     }
 
+    /// A call in C++ can be a macro that makes another key, and a key that was not decoded is
+    /// another one, so neither is checked against the catalog.
     #[cfg(feature = "tree-sitter")]
+    #[test_util::test]
+    fn only_reliable_calls_are_checked() -> eyre::Result<()> {
+        let source = br#"t("gone"); t("gone." + kind);"#;
+        for (name, comment, checked) in [
+            ("app.js", &b"// UTF-8\n"[..], vec![(1, 1)]),
+            ("app.js", b"// Latin-1: \xfc\n", vec![]),
+            ("app.cpp", b"// UTF-8\n", vec![]),
+        ] {
+            let dir = temp_dir("checked-calls")?;
+            std::fs::write(dir.join(name), [comment, source].concat())?;
+            let usages = UsageConfig {
+                roots: vec![dir.clone()],
+                ..UsageConfig::default()
+            };
+            let scan = super::scan_config(&[], &usages, &BTreeSet::new())?;
+            let counts = scan.calls.iter();
+            let counts: Vec<_> = counts
+                .map(|source| (source.calls.len(), source.prefixes.len()))
+                .collect();
+            assert_eq!(counts, checked, "{name}: {comment:?}");
+            std::fs::remove_dir_all(dir)?;
+        }
+        Ok(())
+    }
+
+    /// A file in another encoding than UTF-8 is read as far as the two agree, and the note
+    /// names its first byte that is no UTF-8.
+    /// U+FFFD in a UTF-8 file is a character like any other.
+    #[test_util::test]
+    fn sources_in_other_encodings_are_read() -> eyre::Result<()> {
+        for (comment, unread) in [
+            (&b"// Latin-1: \xfc\n"[..], vec![(1, 13)]),
+            ("// UTF-8: \u{fffd}\n".as_bytes(), vec![]),
+        ] {
+            let dir = temp_dir("encoding")?;
+            let code = br#"auto title = t("title");"#;
+            std::fs::write(dir.join("app.h"), [comment, code].concat())?;
+            let usages = UsageConfig {
+                roots: vec![dir.clone()],
+                ..UsageConfig::default()
+            };
+            let scan = super::scan_config(&[defined_key("title")], &usages, &BTreeSet::new())?;
+            assert!(scan.unused.is_empty());
+            let places: Vec<_> = scan
+                .syntax_errors
+                .iter()
+                .map(|error| (error.line, error.column))
+                .collect();
+            assert_eq!(places, unread);
+            std::fs::remove_dir_all(dir)?;
+        }
+        Ok(())
+    }
+
     fn defined_key(key: &str) -> DefinedKey {
         DefinedKey {
             key: key.to_string(),

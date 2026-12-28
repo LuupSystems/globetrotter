@@ -92,7 +92,7 @@ pub(super) fn literal(
     dialect: Dialect,
 ) -> io::Result<Option<String>> {
     let node = unwrap_expression(node);
-    if dialect == Dialect::Python && node.kind() == "concatenated_string" {
+    if matches!(dialect, Dialect::Python | Dialect::Cpp) && node.kind() == "concatenated_string" {
         let mut value = String::new();
         let mut cursor = node.walk();
         for child in node
@@ -121,6 +121,15 @@ pub(super) fn literal(
                 .unwrap_or_default(),
         ));
     }
+    if dialect == Dialect::Cpp && node.kind() == "raw_string_literal" {
+        let mut cursor = node.walk();
+        let content = node
+            .named_children(&mut cursor)
+            .find(|child| child.kind() == "raw_string_content");
+        return content
+            .map(|content| text(content, source).map(str::to_owned))
+            .transpose();
+    }
     if dialect == Dialect::Ruby && (raw.starts_with("%q") || raw.starts_with("%Q")) {
         let mut cursor = node.walk();
         let mut value = String::new();
@@ -147,6 +156,29 @@ pub(super) fn literal(
     ))
 }
 
+/// Returns the literal of a C++ string object, such as `"inbox."s` or `std::string("inbox.")`,
+/// and every other operand of a concatenation as it is.
+/// C++ adds strings to such an object, since it cannot add two literals.
+fn string_operand<'a>(node: Node<'a>, source: &str, dialect: Dialect) -> io::Result<Node<'a>> {
+    if dialect != Dialect::Cpp {
+        return Ok(node);
+    }
+    let node = unwrap_expression(node);
+    let literal = match node.kind() {
+        "user_defined_literal" if text(node, source)?.ends_with(r#""s"#) => node.named_child(0),
+        "call_expression" => {
+            let function = node.child_by_field_name("function");
+            let function = function.map(|name| text(name, source)).transpose()?;
+            let is_string = matches!(function, Some("std::string" | "string" | "QString"));
+            node.child_by_field_name("arguments")
+                .filter(|arguments| is_string && arguments.named_child_count() == 1)
+                .and_then(|arguments| arguments.named_child(0))
+        }
+        _ => None,
+    };
+    Ok(literal.unwrap_or(node))
+}
+
 fn string_body(raw: &str, dialect: Dialect) -> Option<(&str, bool)> {
     let quote_at = raw.find(['\'', '"', '`'])?;
     let prefix = raw.get(..quote_at)?;
@@ -169,7 +201,7 @@ fn string_body(raw: &str, dialect: Dialect) -> Option<(&str, bool)> {
     Some((body, is_raw))
 }
 
-fn decode_escapes(body: &str) -> String {
+pub(super) fn decode_escapes(body: &str) -> String {
     let mut decoded = String::new();
     let mut chars = body.chars().peekable();
     while let Some(c) = chars.next() {
@@ -235,7 +267,7 @@ pub(super) fn constructs_string(
         {
             child.named_child(0).unwrap_or(child)
         } else {
-            child
+            string_operand(child, source, dialect)?
         };
         if literal(child, source, dialect)?.is_some() || constructs_string(child, source, dialect)?
         {
@@ -343,7 +375,7 @@ pub(super) fn literal_prefix(
             .child_by_field_name("left")
             .or_else(|| node.named_child(0))
         {
-            Some(left) => literal_prefix(left, source, dialect),
+            Some(left) => literal_prefix(string_operand(left, source, dialect)?, source, dialect),
             None => Ok(None),
         };
     }

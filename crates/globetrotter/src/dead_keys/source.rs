@@ -26,6 +26,7 @@ pub(super) enum Dialect {
     Lua,
     Zig,
     CSharp,
+    Cpp,
     Typst,
     Html,
     Vue,
@@ -42,6 +43,7 @@ impl Dialect {
             Self::Python => &[Target::Python],
             Self::Java | Self::Kotlin => &[Target::Java, Target::Kotlin],
             Self::CSharp => &[Target::Csharp],
+            Self::Cpp => &[Target::Cpp],
             Self::Swift => &[Target::Swift],
             Self::Dart => &[Target::Dart],
             Self::Zig => &[Target::Zig],
@@ -51,6 +53,15 @@ impl Dialect {
             Self::Lua => &[Target::Lua],
             _ => &[],
         }
+    }
+
+    /// Whether a call in the source is one for certain, so that its key can be checked.
+    ///
+    /// Without a parser, a call cannot be told from other text.
+    /// In C++, only the preprocessor knows what a call is: `t("title")` can be a macro that
+    /// makes another key of it.
+    pub(super) fn has_checkable_calls(self) -> bool {
+        cfg!(feature = "tree-sitter") && self != Self::Cpp
     }
 
     pub(super) fn for_path(path: &Path) -> Option<Self> {
@@ -72,6 +83,8 @@ impl Dialect {
                 "lua" => Self::Lua,
                 "zig" => Self::Zig,
                 "cs" => Self::CSharp,
+                // A `.h` file can also be C or Objective-C, which the C++ grammar mostly reads.
+                "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "h" => Self::Cpp,
                 "typ" => Self::Typst,
                 "html" | "htm" => Self::Html,
                 "vue" => Self::Vue,
@@ -98,7 +111,6 @@ pub(super) struct References {
 
 impl References {
     /// Keeps the first of the syntax errors in a file, whose parts are not read in order.
-    #[cfg(feature = "tree-sitter")]
     pub(super) fn add_syntax_error(&mut self, offset: Option<usize>) {
         self.syntax_error = self.syntax_error.into_iter().chain(offset).min();
     }

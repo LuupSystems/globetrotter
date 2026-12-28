@@ -80,8 +80,9 @@ scan does not prove that code runs.
 A variant of a configured Rust output and a call of a function from the output for
 [another language]({{< ref "outputs.md#other-languages" >}}) count as uses of their keys, since
 deleting the key would break that code. The match is by name: a call of another function with the
-same name counts too, and a function imported under another name does not. Generated files themselves
-do not keep keys alive.
+same name counts too, and a function imported under another name does not. In C++, where functions
+are often passed on without a call and macros hide calls, every mention of the name counts.
+Generated files themselves do not keep keys alive.
 
 When several configs read the same catalog section, one finding names every config it applies to.
 A key unused by one config may still be used by another, perhaps under another prefix, so check all
@@ -97,13 +98,17 @@ The scan parses each file as its language:
 - **HTML templates,** with Angular interpolations, bound attributes, `translate` pipes, `@let`, and
   the control flow blocks `@if`, `@switch` and `@for`;
 - **Typst,** in markup and code;
-- **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#.**
-
-C++ sources are not scanned, so keep `usages` out of a build whose keys only C++ code uses.
+- **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#;**
+- **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files.
 
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
 reference in code to count.
+
+In C++, only the preprocessor knows what a call is: `t("title")` can be a macro that makes another
+key of it. So string literals, prefixes and generated functions count as everywhere, but no call is
+checked against the catalog. The text of a `#define` is not code yet, so a key that is built in it,
+as in `#define STATUS(kind) t("status." + kind)`, keeps no key alive.
 
 In a Typst document, calls count in markup, such as `#t("invoice.title")`, and in code: `#let`
 bindings, `#{ … }` blocks, function arguments, `context` expressions, show rules and code in math.
@@ -122,7 +127,8 @@ usages:
 
 - **A name without a dot,** such as `t`, matches that function and the last member of a callee,
   such as `i18n.t`.
-- **A dotted name,** such as `i18n.lookup`, matches only that whole callee.
+- **A dotted name,** such as `i18n.lookup`, matches only that whole callee. A C++ callee is written
+  as in the code, such as `i18n->lookup`.
 
 The match is by name, without resolving imports or types, so an unrelated function named `t` also
 matches unless the list is narrower. The key is the call's first argument; in Typst, the first
@@ -150,7 +156,7 @@ A key built without a known prefix, such as ``t(`${kind}.title`)``, is reported 
 
 ## Check translation calls
 
-Every translation call with a literal key is checked against the catalog:
+Every translation call with a literal key is checked against the catalog, except in C++:
 
 - **`undefined-key`:** no catalog defines the key. For a key built from a literal prefix, such as
   `t("status." + kind)`, no key starts with that prefix.

@@ -7,6 +7,7 @@ use web::{visit_angular_text, visit_template};
 
 mod angular;
 mod calls;
+mod cpp;
 mod css;
 mod literals;
 #[cfg(test)]
@@ -36,6 +37,7 @@ impl Dialect {
             Self::Lua => tree_sitter_lua::LANGUAGE.into(),
             Self::Zig => tree_sitter_zig::LANGUAGE.into(),
             Self::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Self::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             Self::Typst => arborium_typst::language().into(),
             Self::Html => tree_sitter_html::LANGUAGE.into(),
             Self::Vue => tree_sitter_vue_next::LANGUAGE.into(),
@@ -221,6 +223,12 @@ fn visit(
     if dialect.is_web_template() {
         return visit_template(node, source, dialect, functions, references);
     }
+    if dialect == Dialect::Cpp && matches!(node.kind(), "preproc_def" | "preproc_function_def") {
+        // Behind a comment in a macro, the tree is wrong about where its text is, so the
+        // whole definition is read.
+        cpp::visit_macro(text(node, source)?, references);
+        return Ok(());
+    }
 
     // With a syntax error in it, a call may have another key or other arguments than it seems to.
     let is_intact = is_intact(node, source, dialect);
@@ -249,11 +257,15 @@ fn visit(
         return Ok(());
     }
     // Rust code names a variant, and other languages call a function.
+    // In C++, a function is often passed on, and macros make calls look like something else.
     let name = match dialect {
         Dialect::Rust if matches!(node.kind(), "identifier" | "struct_expression") => {
             rust_identifier(node, source)?
         }
-        Dialect::Rust => None,
+        Dialect::Cpp if matches!(node.kind(), "identifier" | "type_identifier") => {
+            Some(text(node, source)?.to_owned())
+        }
+        Dialect::Rust | Dialect::Cpp => None,
         _ => callee(node, source, dialect)?.map(|callee| last_member(&callee).to_owned()),
     };
     if let Some(name) = name {
@@ -325,7 +337,8 @@ fn callee(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<S
 }
 
 fn last_member(callee: &str) -> &str {
-    callee.rsplit(['.', ':']).next().unwrap_or(callee)
+    let member = callee.rsplit("->").next().unwrap_or(callee);
+    member.rsplit(['.', ':']).next().unwrap_or(member)
 }
 
 fn translation_argument<'a>(

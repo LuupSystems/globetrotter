@@ -400,6 +400,21 @@ fn configured_callees_control_dynamic_recognition() {
     assert_eq!(references.dynamic[0].prefix.as_deref(), Some("app."));
 }
 
+/// A configured name with type arguments is the last member of a callee like any other name.
+#[test_util::test]
+fn configured_callees_can_have_type_arguments() {
+    for (name, source) in [
+        (
+            "App.cs",
+            r#"class App { void Run() { texts.t<Domain>("app.live"); } }"#,
+        ),
+        ("app.cpp", r#"auto text = texts->t<Domain>("app.live");"#),
+    ] {
+        let references = scan(Path::new(name), source, &["t<Domain>".into()])?;
+        assert_eq!(references.calls.len(), 1, "{source}");
+    }
+}
+
 #[test_util::test]
 fn backend_interpolated_keys_are_dynamic() {
     for (name, source) in [
@@ -491,6 +506,10 @@ const SOURCE_FIXTURES: &[(&str, &str)] = &[
     (
         "App.cs",
         include_str!("../../../../../../test-data/usages/App.cs"),
+    ),
+    (
+        "app.cpp",
+        include_str!("../../../../../../test-data/usages/app.cpp"),
     ),
     (
         "app.typ",
@@ -588,6 +607,7 @@ fn source_fixtures_keep_runtime_references_and_exclude_comments() {
                 | "app.lua"
                 | "app.zig"
                 | "App.cs"
+                | "app.cpp"
                 | "app.typ"
         ) {
             assert!(
@@ -649,6 +669,38 @@ fn collects_the_called_functions() {
             "var title = Translations.InboxTitle();",
             Target::Csharp,
             "InboxTitle",
+        ),
+        (
+            "main.cpp",
+            "int main() { show(translations::inbox_title()); }",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        (
+            "main.cpp",
+            r#"int main() { show(translations::inbox_string("Ada")); }"#,
+            Target::Cpp,
+            "inbox_string",
+        ),
+        // C++ functions are also passed on, and used in macros.
+        (
+            "main.cc",
+            "auto title = &translations::inbox_title;",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        (
+            "main.h",
+            "#define TITLE show(translations::inbox_title())\n",
+            Target::Cpp,
+            "inbox_title",
+        ),
+        // This looks like the declaration of a function to the parser.
+        (
+            "main.cpp",
+            "int main() { Text title(inbox_title()); }",
+            Target::Cpp,
+            "inbox_title",
         ),
     ] {
         let names = scan(Path::new(file), source, &[])?.names;
