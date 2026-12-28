@@ -4,7 +4,7 @@ use super::{Dialect, text, unwrap_expression};
 use std::io;
 use tree_sitter::Node;
 
-fn is_string(node: Node<'_>) -> bool {
+pub(super) fn is_string(node: Node<'_>) -> bool {
     matches!(
         node.kind(),
         "string"

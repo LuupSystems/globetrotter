@@ -97,6 +97,8 @@ The scan parses each file as its language:
   Astro's `define:vars` are read as code, with findings at their place in the original file;
 - **HTML templates,** with Angular interpolations, bound attributes, `translate` pipes, `@let`, and
   the control flow blocks `@if`, `@switch` and `@for`;
+- **Inline templates** in JavaScript and TypeScript, the string of a property `template`: in
+  Angular's `@Component` as an Angular template, and elsewhere as one for Vue;
 - **Typst,** in markup and code;
 - **Rust, Go, Python, Ruby, PHP, Java, Kotlin, Swift, Dart, Elixir, Lua, Zig and C#;**
 - **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files.

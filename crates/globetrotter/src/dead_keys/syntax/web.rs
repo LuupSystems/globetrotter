@@ -1,6 +1,7 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::{Dialect, References, parse_region, text, visit};
+use super::literals::{decode_escapes, is_string};
+use super::{Dialect, References, parse_region, text, unwrap_expression, visit};
 use std::io;
 use tree_sitter::{Node, Parser};
 
@@ -130,16 +131,82 @@ fn has_attribute(node: Node<'_>, source: &str, name: &str) -> io::Result<bool> {
         .any(|(key, _)| *key == name))
 }
 
-/// Maps decoded template expression offsets back to the original HTML source.
+/// Reads the inline template of a component, as in `template: "<p>{{ t('title') }}</p>"`.
 ///
-/// Entity decoding and parser delimiters change lengths, so a constant offset
-/// cannot preserve diagnostic spans inside attributes.
-struct AttributeSource {
+/// The template in Angular's `@Component` is read like an Angular file, and any other like one
+/// for Vue.
+pub(super) fn visit_inline_template(
+    node: Node<'_>,
+    source: &str,
+    dialect: Dialect,
+    functions: &[String],
+    references: &mut References,
+) -> io::Result<()> {
+    let is_script = matches!(
+        dialect,
+        Dialect::Javascript | Dialect::Typescript | Dialect::Tsx
+    );
+    if !is_script || node.kind() != "pair" {
+        return Ok(());
+    }
+    let (Some(key), Some(template)) = (
+        node.child_by_field_name("key"),
+        node.child_by_field_name("value").map(unwrap_expression),
+    ) else {
+        return Ok(());
+    };
+    if text(key, source)? != "template" || !is_string(template) {
+        return Ok(());
+    }
+
+    let is_angular = std::iter::successors(node.parent(), Node::parent)
+        .any(|parent| parent.kind() == "decorator");
+    let (dialect, prefix, suffix) = if is_angular {
+        (Dialect::Html, "", "")
+    } else {
+        (Dialect::Vue, "<template>", "</template>")
+    };
+    let mut html = EmbeddedSource {
+        text: String::new(),
+        offsets: Vec::new(),
+    };
+    html.push(prefix, template.start_byte());
+    let mut is_complete = true;
+    let mut cursor = template.walk();
+    for part in template.named_children(&mut cursor) {
+        let raw = text(part, source)?;
+        match part.kind() {
+            "string_fragment" => {
+                for (index, character) in raw.char_indices() {
+                    html.push(&character.to_string(), part.start_byte() + index);
+                }
+            }
+            "escape_sequence" => html.push(&decode_escapes(raw), part.start_byte()),
+            _ => is_complete = false,
+        }
+    }
+    html.push(suffix, template.end_byte());
+    html.offsets.push(template.end_byte());
+
+    let calls = references.calls.len();
+    merge_expression(&html, dialect, functions, references)?;
+    if !is_complete {
+        // The value of a `${…}` can be a part of any key or argument.
+        references.calls.truncate(calls);
+    }
+    Ok(())
+}
+
+/// Maps offsets in code that is embedded in a file back to that file.
+///
+/// Decoding and parser delimiters change lengths, so a constant offset cannot preserve
+/// diagnostic spans.
+struct EmbeddedSource {
     text: String,
     offsets: Vec<usize>,
 }
 
-impl AttributeSource {
+impl EmbeddedSource {
     fn new(raw: &str, base: usize, prefix: &str, suffix: &str, decode_entities: bool) -> Self {
         let mut result = Self {
             text: String::new(),
@@ -231,7 +298,7 @@ fn parse_attribute(
         (prefix.as_str(), suffix)
     };
     let mut attribute =
-        AttributeSource::new(text(node, source)?, node.start_byte(), prefix, suffix, true);
+        EmbeddedSource::new(text(node, source)?, node.start_byte(), prefix, suffix, true);
     if dialect == Dialect::Typescript
         && ancestor_attribute_name(node, source)?.is_some_and(|name| name == "v-for")
     {
@@ -284,7 +351,7 @@ pub(super) fn parse_expression(
     let spread = raw.trim_start().starts_with("...");
     let (prefix, suffix) = if spread { ("({", "})") } else { ("(", ")") };
     merge_expression(
-        &AttributeSource::new(raw, base, prefix, suffix, false),
+        &EmbeddedSource::new(raw, base, prefix, suffix, false),
         dialect,
         functions,
         references,
@@ -307,7 +374,7 @@ fn only_comments(raw: &str, dialect: Dialect) -> io::Result<bool> {
 }
 
 fn merge_expression(
-    attribute: &AttributeSource,
+    attribute: &EmbeddedSource,
     dialect: Dialect,
     functions: &[String],
     references: &mut References,
@@ -387,7 +454,7 @@ fn parse_svelte_expression(
     parse_expression(raw, base, Dialect::Typescript, functions, references)
 }
 
-fn svelte_binding(raw: &str, base: usize) -> io::Result<Option<Vec<AttributeSource>>> {
+fn svelte_binding(raw: &str, base: usize) -> io::Result<Option<Vec<EmbeddedSource>>> {
     if let Some(binding) = svelte_candidate(raw, base, "(", ") => 0")? {
         return Ok(Some(vec![binding]));
     }
@@ -409,8 +476,8 @@ fn svelte_candidate(
     base: usize,
     prefix: &str,
     suffix: &str,
-) -> io::Result<Option<AttributeSource>> {
-    let candidate = AttributeSource::new(raw, base, prefix, suffix, false);
+) -> io::Result<Option<EmbeddedSource>> {
+    let candidate = EmbeddedSource::new(raw, base, prefix, suffix, false);
     let mut parser = Parser::new();
     parser
         .set_language(&Dialect::Typescript.language())
@@ -422,7 +489,7 @@ fn svelte_candidate(
 }
 
 fn merge_svelte_parts(
-    parts: Vec<AttributeSource>,
+    parts: Vec<EmbeddedSource>,
     functions: &[String],
     references: &mut References,
 ) -> io::Result<()> {
@@ -530,7 +597,7 @@ pub(super) fn visit_angular_text(
             } = expression;
             end = start + text.len();
             merge_expression(
-                &AttributeSource::new(text, offset + start, prefix, suffix, true),
+                &EmbeddedSource::new(text, offset + start, prefix, suffix, true),
                 Dialect::AngularExpression,
                 functions,
                 references,
