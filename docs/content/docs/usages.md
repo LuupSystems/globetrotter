@@ -106,9 +106,9 @@ files with an ignore rule.
 
 In a template, a plain attribute of a component is an argument, so the key in
 `<Button label-key="cart.submit" />` counts. In an HTML element, as in `<p title="cart.submit">`, it is
-text, and the key needs a reference in code to count. The name tells them apart: that of a component
-has a dash or a dot, or starts with a capital letter outside of HTML files. `component` in Vue and
-`svelte:component` are components too.
+text, and the key needs a reference in code to count. The name tells them apart: that of an HTML element
+has only lowercase letters and digits, or also capital letters in an HTML file. Every other element is
+taken for a component, and so is Vue's `component`.
 
 In C++, only the preprocessor knows what a call is: `t("title")` can be a macro that makes another
 key of it. So string literals, prefixes and generated functions count as everywhere, but no call is

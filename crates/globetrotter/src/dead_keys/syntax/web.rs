@@ -668,8 +668,10 @@ fn tag_end(markup: &str) -> Option<usize> {
 
 /// Returns whether an attribute belongs to a component, to which it is an argument.
 ///
-/// The name of the tag decides, as in `Button`, `ui.Button` and `app-button`.
-/// In an HTML file, `BUTTON` is an ordinary element.
+/// The names of HTML elements have only lowercase letters and digits, and in an HTML file also
+/// capital letters.
+/// Any other name is taken for a component, even `linearGradient` of SVG, since a missed use is
+/// worse than a missed unused key.
 fn is_component_attribute(value: Node<'_>, source: &str, dialect: Dialect) -> io::Result<bool> {
     let tag = std::iter::successors(value.parent(), Node::parent)
         .find(|parent| matches!(parent.kind(), "start_tag" | "self_closing_tag"));
@@ -682,10 +684,13 @@ fn is_component_attribute(value: Node<'_>, source: &str, dialect: Dialect) -> io
         .split(|c: char| c.is_whitespace() || matches!(c, '/' | '>'))
         .next()
         .unwrap_or_default();
-    Ok(name.contains(['-', '.'])
-        || (dialect != Dialect::Html && name.starts_with(|c: char| c.is_ascii_uppercase()))
-        // These render a component that is chosen at runtime.
-        || matches!(name, "component" | "svelte:component"))
+    let is_html = |c: char| {
+        c.is_ascii_lowercase()
+            || c.is_ascii_digit()
+            || (dialect == Dialect::Html && c.is_ascii_uppercase())
+    };
+    // `component` is Vue's element for a component that is chosen at runtime.
+    Ok(name == "component" || !name.chars().all(is_html))
 }
 
 fn is_expression_attribute(node: Node<'_>, source: &str) -> io::Result<bool> {
