@@ -36,6 +36,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 [dependencies]
 strum.workspace = true
 thiserror.workspace = true
+tinystr.workspace = true
 
 # Tracing
 tracing.workspace = true

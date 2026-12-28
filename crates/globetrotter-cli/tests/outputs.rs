@@ -8,6 +8,7 @@ const CATALOG: &str = indoc::indoc! {r#"
     [greeting]
     en = "Hello"
     de = "Hallo"
+    pt-BR = "Olá"
 "#};
 
 fn generate(root: &Path, config: &str) -> eyre::Result<Output> {
@@ -40,6 +41,26 @@ fn unchanged_outputs_are_not_written_again() -> eyre::Result<()> {
     assert!(stdout.contains("unchanged en.json"), "{stdout}");
     assert!(stdout.contains("wrote de.json"), "{stdout}");
     assert_eq!(en.metadata()?.modified()?, modified);
+    Ok(())
+}
+
+/// A language with a region has the same name in the config, the catalog and the outputs.
+#[test_util::test]
+fn regional_languages_name_their_outputs() -> eyre::Result<()> {
+    let directory = tempfile::tempdir()?;
+    let config = indoc::indoc! {r#"
+        version: 1
+        config:
+          languages: [en, pt-BR]
+          inputs: [catalog.toml]
+          outputs: { json: "{{language}}.json" }
+    "#};
+    let output = generate(directory.path(), config)?;
+    assert!(output.status.success(), "{output:?}");
+    let json = std::fs::read_to_string(directory.path().join("pt-BR.json"))?;
+    let json: serde_json::Value = serde_json::from_str(&json)?;
+    assert_eq!(json["language"], "pt-BR");
+    assert_eq!(json["translations"]["greeting"]["literal"], "Olá");
     Ok(())
 }
 

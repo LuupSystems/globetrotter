@@ -1,999 +1,369 @@
-//! ISO 639-1 language identifiers and display names.
+//! The languages of a catalog, as language tags.
 
 use serde::{Deserialize, Serialize};
+use tinystr::{TinyAsciiStr, tinystr};
 
-/// A language identified by an ISO 639-1 two-letter code.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    Serialize,
-    Deserialize,
-    strum::Display,
-    strum::EnumString,
-    strum::VariantNames,
-    strum::IntoStaticStr,
-    strum::EnumCount,
-    strum::EnumIter,
-)]
-pub enum Language {
-    /// Afar.
-    #[serde(rename = "aa")]
-    #[strum(to_string = "aa")]
-    Aa,
-    /// Abkhazian.
-    #[serde(rename = "ab")]
-    #[strum(to_string = "ab")]
-    Ab,
-    /// Afrikaans.
-    #[serde(rename = "af")]
-    #[strum(to_string = "af")]
-    Af,
-    /// Akan.
-    #[serde(rename = "ak")]
-    #[strum(to_string = "ak")]
-    Ak,
-    /// Amharic.
-    #[serde(rename = "am")]
-    #[strum(to_string = "am")]
-    Am,
-    /// Aragonese.
-    #[serde(rename = "an")]
-    #[strum(to_string = "an")]
-    An,
-    /// Arabic.
-    #[serde(rename = "ar")]
-    #[strum(to_string = "ar")]
-    Ar,
-    /// Assamese.
-    #[serde(rename = "as")]
-    #[strum(to_string = "as")]
-    As,
-    /// Avar.
-    #[serde(rename = "av")]
-    #[strum(to_string = "av")]
-    Av,
-    /// Aymara.
-    #[serde(rename = "ay")]
-    #[strum(to_string = "ay")]
-    Ay,
-    /// Azerbaijani.
-    #[serde(rename = "az")]
-    #[strum(to_string = "az")]
-    Az,
-    /// Bashkir.
-    #[serde(rename = "ba")]
-    #[strum(to_string = "ba")]
-    Ba,
-    /// Belarusian.
-    #[serde(rename = "be")]
-    #[strum(to_string = "be")]
-    Be,
-    /// Bulgarian.
-    #[serde(rename = "bg")]
-    #[strum(to_string = "bg")]
-    Bg,
-    /// Bihari.
-    #[serde(rename = "bh")]
-    #[strum(to_string = "bh")]
-    Bh,
-    /// Bislama.
-    #[serde(rename = "bi")]
-    #[strum(to_string = "bi")]
-    Bi,
-    /// Bambara.
-    #[serde(rename = "bm")]
-    #[strum(to_string = "bm")]
-    Bm,
-    /// Bengali.
-    #[serde(rename = "bn")]
-    #[strum(to_string = "bn")]
-    Bn,
-    /// Tibetan.
-    #[serde(rename = "bo")]
-    #[strum(to_string = "bo")]
-    Bo,
-    /// Breton.
-    #[serde(rename = "br")]
-    #[strum(to_string = "br")]
-    Br,
-    /// Bosnian.
-    #[serde(rename = "bs")]
-    #[strum(to_string = "bs")]
-    Bs,
-    /// Catalan.
-    #[serde(rename = "ca")]
-    #[strum(to_string = "ca")]
-    Ca,
-    /// Chechen.
-    #[serde(rename = "ce")]
-    #[strum(to_string = "ce")]
-    Ce,
-    /// Chamorro.
-    #[serde(rename = "ch")]
-    #[strum(to_string = "ch")]
-    Ch,
-    /// Corsican.
-    #[serde(rename = "co")]
-    #[strum(to_string = "co")]
-    Co,
-    /// Cree.
-    #[serde(rename = "cr")]
-    #[strum(to_string = "cr")]
-    Cr,
-    /// Czech.
-    #[serde(rename = "cs")]
-    #[strum(to_string = "cs")]
-    Cs,
-    /// Old Church Slavonic / Old Bulgarian.
-    #[serde(rename = "cu")]
-    #[strum(to_string = "cu")]
-    Cu,
-    /// Chuvash.
-    #[serde(rename = "cv")]
-    #[strum(to_string = "cv")]
-    Cv,
-    /// Welsh.
-    #[serde(rename = "cy")]
-    #[strum(to_string = "cy")]
-    Cy,
-    /// Danish.
-    #[serde(rename = "da")]
-    #[strum(to_string = "da")]
-    Da,
-    /// German.
-    #[serde(rename = "de")]
-    #[strum(to_string = "de")]
-    De,
-    /// Divehi.
-    #[serde(rename = "dv")]
-    #[strum(to_string = "dv")]
-    Dv,
-    /// Dzongkha.
-    #[serde(rename = "dz")]
-    #[strum(to_string = "dz")]
-    Dz,
-    /// Ewe.
-    #[serde(rename = "ee")]
-    #[strum(to_string = "ee")]
-    Ee,
-    /// Greek.
-    #[serde(rename = "el")]
-    #[strum(to_string = "el")]
-    El,
-    /// English.
-    #[serde(rename = "en")]
-    #[strum(to_string = "en")]
-    En,
-    /// Esperanto.
-    #[serde(rename = "eo")]
-    #[strum(to_string = "eo")]
-    Eo,
-    /// Spanish.
-    #[serde(rename = "es")]
-    #[strum(to_string = "es")]
-    Es,
-    /// Estonian.
-    #[serde(rename = "et")]
-    #[strum(to_string = "et")]
-    Et,
-    /// Basque.
-    #[serde(rename = "eu")]
-    #[strum(to_string = "eu")]
-    Eu,
-    /// Persian.
-    #[serde(rename = "fa")]
-    #[strum(to_string = "fa")]
-    Fa,
-    /// Peul.
-    #[serde(rename = "ff")]
-    #[strum(to_string = "ff")]
-    Ff,
-    /// Finnish.
-    #[serde(rename = "fi")]
-    #[strum(to_string = "fi")]
-    Fi,
-    /// Fijian.
-    #[serde(rename = "fj")]
-    #[strum(to_string = "fj")]
-    Fj,
-    /// Faroese.
-    #[serde(rename = "fo")]
-    #[strum(to_string = "fo")]
-    Fo,
-    /// French.
-    #[serde(rename = "fr")]
-    #[strum(to_string = "fr")]
-    Fr,
-    /// West Frisian.
-    #[serde(rename = "fy")]
-    #[strum(to_string = "fy")]
-    Fy,
-    /// Irish.
-    #[serde(rename = "ga")]
-    #[strum(to_string = "ga")]
-    Ga,
-    /// Scottish Gaelic.
-    #[serde(rename = "gd")]
-    #[strum(to_string = "gd")]
-    Gd,
-    /// Galician.
-    #[serde(rename = "gl")]
-    #[strum(to_string = "gl")]
-    Gl,
-    /// Guarani.
-    #[serde(rename = "gn")]
-    #[strum(to_string = "gn")]
-    Gn,
-    /// Gujarati.
-    #[serde(rename = "gu")]
-    #[strum(to_string = "gu")]
-    Gu,
-    /// Manx.
-    #[serde(rename = "gv")]
-    #[strum(to_string = "gv")]
-    Gv,
-    /// Hausa.
-    #[serde(rename = "ha")]
-    #[strum(to_string = "ha")]
-    Ha,
-    /// Hebrew.
-    #[serde(rename = "he")]
-    #[strum(to_string = "he")]
-    He,
-    /// Hindi.
-    #[serde(rename = "hi")]
-    #[strum(to_string = "hi")]
-    Hi,
-    /// Hiri Motu.
-    #[serde(rename = "ho")]
-    #[strum(to_string = "ho")]
-    Ho,
-    /// Croatian.
-    #[serde(rename = "hr")]
-    #[strum(to_string = "hr")]
-    Hr,
-    /// Haitian.
-    #[serde(rename = "ht")]
-    #[strum(to_string = "ht")]
-    Ht,
-    /// Hungarian.
-    #[serde(rename = "hu")]
-    #[strum(to_string = "hu")]
-    Hu,
-    /// Armenian.
-    #[serde(rename = "hy")]
-    #[strum(to_string = "hy")]
-    Hy,
-    /// Herero.
-    #[serde(rename = "hz")]
-    #[strum(to_string = "hz")]
-    Hz,
-    /// Interlingua.
-    #[serde(rename = "ia")]
-    #[strum(to_string = "ia")]
-    Ia,
-    /// Indonesian.
-    #[serde(rename = "id")]
-    #[strum(to_string = "id")]
-    Id,
-    /// Interlingue.
-    #[serde(rename = "ie")]
-    #[strum(to_string = "ie")]
-    Ie,
-    /// Igbo.
-    #[serde(rename = "ig")]
-    #[strum(to_string = "ig")]
-    Ig,
-    /// Sichuan Yi.
-    #[serde(rename = "ii")]
-    #[strum(to_string = "ii")]
-    Ii,
-    /// Inupiak.
-    #[serde(rename = "ik")]
-    #[strum(to_string = "ik")]
-    Ik,
-    /// Ido.
-    #[serde(rename = "io")]
-    #[strum(to_string = "io")]
-    Io,
-    /// Icelandic.
-    #[serde(rename = "is")]
-    #[strum(to_string = "is")]
-    Is,
-    /// Italian.
-    #[serde(rename = "it")]
-    #[strum(to_string = "it")]
-    It,
-    /// Inuktitut.
-    #[serde(rename = "iu")]
-    #[strum(to_string = "iu")]
-    Iu,
-    /// Japanese.
-    #[serde(rename = "ja")]
-    #[strum(to_string = "ja")]
-    Ja,
-    /// Javanese.
-    #[serde(rename = "jv")]
-    #[strum(to_string = "jv")]
-    Jv,
-    /// Georgian.
-    #[serde(rename = "ka")]
-    #[strum(to_string = "ka")]
-    Ka,
-    /// Kongo.
-    #[serde(rename = "kg")]
-    #[strum(to_string = "kg")]
-    Kg,
-    /// Kikuyu.
-    #[serde(rename = "ki")]
-    #[strum(to_string = "ki")]
-    Ki,
-    /// Kuanyama.
-    #[serde(rename = "kj")]
-    #[strum(to_string = "kj")]
-    Kj,
-    /// Kazakh.
-    #[serde(rename = "kk")]
-    #[strum(to_string = "kk")]
-    Kk,
-    /// Greenlandic.
-    #[serde(rename = "kl")]
-    #[strum(to_string = "kl")]
-    Kl,
-    /// Cambodian.
-    #[serde(rename = "km")]
-    #[strum(to_string = "km")]
-    Km,
-    /// Kannada.
-    #[serde(rename = "kn")]
-    #[strum(to_string = "kn")]
-    Kn,
-    /// Korean.
-    #[serde(rename = "ko")]
-    #[strum(to_string = "ko")]
-    Ko,
-    /// Kanuri.
-    #[serde(rename = "kr")]
-    #[strum(to_string = "kr")]
-    Kr,
-    /// Kashmiri.
-    #[serde(rename = "ks")]
-    #[strum(to_string = "ks")]
-    Ks,
-    /// Kurdish.
-    #[serde(rename = "ku")]
-    #[strum(to_string = "ku")]
-    Ku,
-    /// Komi.
-    #[serde(rename = "kv")]
-    #[strum(to_string = "kv")]
-    Kv,
-    /// Cornish.
-    #[serde(rename = "kw")]
-    #[strum(to_string = "kw")]
-    Kw,
-    /// Kirghiz.
-    #[serde(rename = "ky")]
-    #[strum(to_string = "ky")]
-    Ky,
-    /// Latin.
-    #[serde(rename = "la")]
-    #[strum(to_string = "la")]
-    La,
-    /// Luxembourgish.
-    #[serde(rename = "lb")]
-    #[strum(to_string = "lb")]
-    Lb,
-    /// Ganda.
-    #[serde(rename = "lg")]
-    #[strum(to_string = "lg")]
-    Lg,
-    /// Limburgian.
-    #[serde(rename = "li")]
-    #[strum(to_string = "li")]
-    Li,
-    /// Lingala.
-    #[serde(rename = "ln")]
-    #[strum(to_string = "ln")]
-    Ln,
-    /// Laotian.
-    #[serde(rename = "lo")]
-    #[strum(to_string = "lo")]
-    Lo,
-    /// Lithuanian.
-    #[serde(rename = "lt")]
-    #[strum(to_string = "lt")]
-    Lt,
-    /// Luba-Katanga.
-    #[serde(rename = "lu")]
-    #[strum(to_string = "lu")]
-    Lu,
-    /// Latvian.
-    #[serde(rename = "lv")]
-    #[strum(to_string = "lv")]
-    Lv,
-    /// Malagasy.
-    #[serde(rename = "mg")]
-    #[strum(to_string = "mg")]
-    Mg,
-    /// Marshallese.
-    #[serde(rename = "mh")]
-    #[strum(to_string = "mh")]
-    Mh,
-    /// Maori.
-    #[serde(rename = "mi")]
-    #[strum(to_string = "mi")]
-    Mi,
-    /// Macedonian.
-    #[serde(rename = "mk")]
-    #[strum(to_string = "mk")]
-    Mk,
-    /// Malayalam.
-    #[serde(rename = "ml")]
-    #[strum(to_string = "ml")]
-    Ml,
-    /// Mongolian.
-    #[serde(rename = "mn")]
-    #[strum(to_string = "mn")]
-    Mn,
-    /// Moldovan.
-    #[serde(rename = "mo")]
-    #[strum(to_string = "mo")]
-    Mo,
-    /// Marathi.
-    #[serde(rename = "mr")]
-    #[strum(to_string = "mr")]
-    Mr,
-    /// Malay.
-    #[serde(rename = "ms")]
-    #[strum(to_string = "ms")]
-    Ms,
-    /// Maltese.
-    #[serde(rename = "mt")]
-    #[strum(to_string = "mt")]
-    Mt,
-    /// Burmese.
-    #[serde(rename = "my")]
-    #[strum(to_string = "my")]
-    My,
-    /// Nauruan.
-    #[serde(rename = "na")]
-    #[strum(to_string = "na")]
-    Na,
-    /// Norwegian Bokmål.
-    #[serde(rename = "nb")]
-    #[strum(to_string = "nb")]
-    Nb,
-    /// North Ndebele.
-    #[serde(rename = "nd")]
-    #[strum(to_string = "nd")]
-    Nd,
-    /// Nepali.
-    #[serde(rename = "ne")]
-    #[strum(to_string = "ne")]
-    Ne,
-    /// Ndonga.
-    #[serde(rename = "ng")]
-    #[strum(to_string = "ng")]
-    Ng,
-    /// Dutch.
-    #[serde(rename = "nl")]
-    #[strum(to_string = "nl")]
-    Nl,
-    /// Norwegian Nynorsk.
-    #[serde(rename = "nn")]
-    #[strum(to_string = "nn")]
-    Nn,
-    /// Norwegian.
-    #[serde(rename = "no")]
-    #[strum(to_string = "no")]
-    No,
-    /// South Ndebele.
-    #[serde(rename = "nr")]
-    #[strum(to_string = "nr")]
-    Nr,
-    /// Navajo.
-    #[serde(rename = "nv")]
-    #[strum(to_string = "nv")]
-    Nv,
-    /// Chichewa.
-    #[serde(rename = "ny")]
-    #[strum(to_string = "ny")]
-    Ny,
-    /// Occitan.
-    #[serde(rename = "oc")]
-    #[strum(to_string = "oc")]
-    Oc,
-    /// Ojibwa.
-    #[serde(rename = "oj")]
-    #[strum(to_string = "oj")]
-    Oj,
-    /// Oromo.
-    #[serde(rename = "om")]
-    #[strum(to_string = "om")]
-    Om,
-    /// Oriya.
-    #[serde(rename = "or")]
-    #[strum(to_string = "or")]
-    Or,
-    /// Ossetian / Ossetic.
-    #[serde(rename = "os")]
-    #[strum(to_string = "os")]
-    Os,
-    /// Panjabi / Punjabi.
-    #[serde(rename = "pa")]
-    #[strum(to_string = "pa")]
-    Pa,
-    /// Pali.
-    #[serde(rename = "pi")]
-    #[strum(to_string = "pi")]
-    Pi,
-    /// Polish.
-    #[serde(rename = "pl")]
-    #[strum(to_string = "pl")]
-    Pl,
-    /// Pashto.
-    #[serde(rename = "ps")]
-    #[strum(to_string = "ps")]
-    Ps,
-    /// Portuguese.
-    #[serde(rename = "pt")]
-    #[strum(to_string = "pt")]
-    Pt,
-    /// Quechua.
-    #[serde(rename = "qu")]
-    #[strum(to_string = "qu")]
-    Qu,
-    /// Raeto Romance.
-    #[serde(rename = "rm")]
-    #[strum(to_string = "rm")]
-    Rm,
-    /// Kirundi.
-    #[serde(rename = "rn")]
-    #[strum(to_string = "rn")]
-    Rn,
-    /// Romanian.
-    #[serde(rename = "ro")]
-    #[strum(to_string = "ro")]
-    Ro,
-    /// Russian.
-    #[serde(rename = "ru")]
-    #[strum(to_string = "ru")]
-    Ru,
-    /// Rwandi.
-    #[serde(rename = "rw")]
-    #[strum(to_string = "rw")]
-    Rw,
-    /// Sanskrit.
-    #[serde(rename = "sa")]
-    #[strum(to_string = "sa")]
-    Sa,
-    /// Sardinian.
-    #[serde(rename = "sc")]
-    #[strum(to_string = "sc")]
-    Sc,
-    /// Sindhi.
-    #[serde(rename = "sd")]
-    #[strum(to_string = "sd")]
-    Sd,
-    /// Northern Sami.
-    #[serde(rename = "se")]
-    #[strum(to_string = "se")]
-    Se,
-    /// Sango.
-    #[serde(rename = "sg")]
-    #[strum(to_string = "sg")]
-    Sg,
-    /// Serbo-Croatian.
-    #[serde(rename = "sh")]
-    #[strum(to_string = "sh")]
-    Sh,
-    /// Sinhalese.
-    #[serde(rename = "si")]
-    #[strum(to_string = "si")]
-    Si,
-    /// Slovak.
-    #[serde(rename = "sk")]
-    #[strum(to_string = "sk")]
-    Sk,
-    /// Slovenian.
-    #[serde(rename = "sl")]
-    #[strum(to_string = "sl")]
-    Sl,
-    /// Samoan.
-    #[serde(rename = "sm")]
-    #[strum(to_string = "sm")]
-    Sm,
-    /// Shona.
-    #[serde(rename = "sn")]
-    #[strum(to_string = "sn")]
-    Sn,
-    /// Somalia.
-    #[serde(rename = "so")]
-    #[strum(to_string = "so")]
-    So,
-    /// Albanian.
-    #[serde(rename = "sq")]
-    #[strum(to_string = "sq")]
-    Sq,
-    /// Serbian.
-    #[serde(rename = "sr")]
-    #[strum(to_string = "sr")]
-    Sr,
-    /// Swati.
-    #[serde(rename = "ss")]
-    #[strum(to_string = "ss")]
-    Ss,
-    /// Southern Sotho.
-    #[serde(rename = "st")]
-    #[strum(to_string = "st")]
-    St,
-    /// Sundanese.
-    #[serde(rename = "su")]
-    #[strum(to_string = "su")]
-    Su,
-    /// Swedish.
-    #[serde(rename = "sv")]
-    #[strum(to_string = "sv")]
-    Sv,
-    /// Swahili.
-    #[serde(rename = "sw")]
-    #[strum(to_string = "sw")]
-    Sw,
-    /// Tamil.
-    #[serde(rename = "ta")]
-    #[strum(to_string = "ta")]
-    Ta,
-    /// Telugu.
-    #[serde(rename = "te")]
-    #[strum(to_string = "te")]
-    Te,
-    /// Tajik.
-    #[serde(rename = "tg")]
-    #[strum(to_string = "tg")]
-    Tg,
-    /// Thai.
-    #[serde(rename = "th")]
-    #[strum(to_string = "th")]
-    Th,
-    /// Tigrinya.
-    #[serde(rename = "ti")]
-    #[strum(to_string = "ti")]
-    Ti,
-    /// Turkmen.
-    #[serde(rename = "tk")]
-    #[strum(to_string = "tk")]
-    Tk,
-    /// Tagalog / Filipino.
-    #[serde(rename = "tl")]
-    #[strum(to_string = "tl")]
-    Tl,
-    /// Tswana.
-    #[serde(rename = "tn")]
-    #[strum(to_string = "tn")]
-    Tn,
-    /// Tonga.
-    #[serde(rename = "to")]
-    #[strum(to_string = "to")]
-    To,
-    /// Turkish.
-    #[serde(rename = "tr")]
-    #[strum(to_string = "tr")]
-    Tr,
-    /// Tsonga.
-    #[serde(rename = "ts")]
-    #[strum(to_string = "ts")]
-    Ts,
-    /// Tatar.
-    #[serde(rename = "tt")]
-    #[strum(to_string = "tt")]
-    Tt,
-    /// Twi.
-    #[serde(rename = "tw")]
-    #[strum(to_string = "tw")]
-    Tw,
-    /// Tahitian.
-    #[serde(rename = "ty")]
-    #[strum(to_string = "ty")]
-    Ty,
-    /// Uyghur.
-    #[serde(rename = "ug")]
-    #[strum(to_string = "ug")]
-    Ug,
-    /// Ukrainian.
-    #[serde(rename = "uk")]
-    #[strum(to_string = "uk")]
-    Uk,
-    /// Urdu.
-    #[serde(rename = "ur")]
-    #[strum(to_string = "ur")]
-    Ur,
-    /// Uzbek.
-    #[serde(rename = "uz")]
-    #[strum(to_string = "uz")]
-    Uz,
-    /// Venda.
-    #[serde(rename = "ve")]
-    #[strum(to_string = "ve")]
-    Ve,
-    /// Vietnamese.
-    #[serde(rename = "vi")]
-    #[strum(to_string = "vi")]
-    Vi,
-    /// Volapük.
-    #[serde(rename = "vo")]
-    #[strum(to_string = "vo")]
-    Vo,
-    /// Walloon.
-    #[serde(rename = "wa")]
-    #[strum(to_string = "wa")]
-    Wa,
-    /// Wolof.
-    #[serde(rename = "wo")]
-    #[strum(to_string = "wo")]
-    Wo,
-    /// Xhosa.
-    #[serde(rename = "xh")]
-    #[strum(to_string = "xh")]
-    Xh,
-    /// Yiddish.
-    #[serde(rename = "yi")]
-    #[strum(to_string = "yi")]
-    Yi,
-    /// Yoruba.
-    #[serde(rename = "yo")]
-    #[strum(to_string = "yo")]
-    Yo,
-    /// Zhuang.
-    #[serde(rename = "za")]
-    #[strum(to_string = "za")]
-    Za,
-    /// Chinese.
-    #[serde(rename = "zh")]
-    #[strum(to_string = "zh")]
-    Zh,
-    /// Zulu.
-    #[serde(rename = "zu")]
-    #[strum(to_string = "zu")]
-    Zu,
-}
+/// A language, which a script and a region can narrow, such as `en`, `pt-BR` or `zh-Hant-TW`.
+///
+/// It is written as a [BCP 47] tag: the ISO 639-1 code of the language, then the script, then the
+/// region.
+/// Each has only one accepted spelling, so that the same language always has the same name in
+/// configs, catalogs and the paths of generated files.
+///
+/// There is a constant for every language without a script and region, and all others are parsed:
+///
+/// ```
+/// # use globetrotter_model::{Language, language::UnknownLanguage};
+/// let languages = [Language::En, "pt-BR".parse()?];
+/// assert_eq!(languages.map(|language| language.to_string()), ["en", "pt-BR"]);
+/// # Ok::<_, UnknownLanguage>(())
+/// ```
+///
+/// [BCP 47]: https://www.rfc-editor.org/info/bcp47
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Language(
+    // Long enough for a script and a region, as in `zh-Hant-419`.
+    TinyAsciiStr<11>,
+);
+
+/// The error for a text that is no language tag, or whose language is not known.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown language `{0}`, expected a code such as `en`, `pt-BR` or `zh-Hans`")]
+pub struct UnknownLanguage(String);
 
 impl Language {
-    /// Iterates over all known languages.
-    pub fn iter() -> <Self as strum::IntoEnumIterator>::Iterator {
-        <Self as strum::IntoEnumIterator>::iter()
+    /// Returns the tag, such as `en` or `pt-BR`.
+    #[must_use]
+    pub fn code(&self) -> &str {
+        self.0.as_str()
     }
 
-    /// Returns the ISO 639-1 code for this language, such as `"en"`.
+    /// Returns the code of the language without its script and region, such as `pt` for `pt-BR`.
     #[must_use]
-    pub fn code(self) -> &'static str {
-        self.into()
+    pub fn primary_code(&self) -> &str {
+        self.code().split('-').next().unwrap_or_default()
     }
+}
 
-    /// Returns the English display name for this language, such as `"English"`.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "exhaustive ISO 639-1 lookup table; one match arm per language is the clearest form"
-    )]
-    #[must_use]
-    pub fn name(&self) -> &'static str {
-        match self {
-            Language::Aa => "Afar",
-            Language::Ab => "Abkhazian",
-            Language::Af => "Afrikaans",
-            Language::Ak => "Akan",
-            Language::Am => "Amharic",
-            Language::An => "Aragonese",
-            Language::Ar => "Arabic",
-            Language::As => "Assamese",
-            Language::Av => "Avar",
-            Language::Ay => "Aymara",
-            Language::Az => "Azerbaijani",
-            Language::Ba => "Bashkir",
-            Language::Be => "Belarusian",
-            Language::Bg => "Bulgarian",
-            Language::Bh => "Bihari",
-            Language::Bi => "Bislama",
-            Language::Bm => "Bambara",
-            Language::Bn => "Bengali",
-            Language::Bo => "Tibetan",
-            Language::Br => "Breton",
-            Language::Bs => "Bosnian",
-            Language::Ca => "Catalan",
-            Language::Ce => "Chechen",
-            Language::Ch => "Chamorro",
-            Language::Co => "Corsican",
-            Language::Cr => "Cree",
-            Language::Cs => "Czech",
-            Language::Cu => "Old Church Slavonic / Old Bulgarian",
-            Language::Cv => "Chuvash",
-            Language::Cy => "Welsh",
-            Language::Da => "Danish",
-            Language::De => "German",
-            Language::Dv => "Divehi",
-            Language::Dz => "Dzongkha",
-            Language::Ee => "Ewe",
-            Language::El => "Greek",
-            Language::En => "English",
-            Language::Eo => "Esperanto",
-            Language::Es => "Spanish",
-            Language::Et => "Estonian",
-            Language::Eu => "Basque",
-            Language::Fa => "Persian",
-            Language::Ff => "Peul",
-            Language::Fi => "Finnish",
-            Language::Fj => "Fijian",
-            Language::Fo => "Faroese",
-            Language::Fr => "French",
-            Language::Fy => "West Frisian",
-            Language::Ga => "Irish",
-            Language::Gd => "Scottish Gaelic",
-            Language::Gl => "Galician",
-            Language::Gn => "Guarani",
-            Language::Gu => "Gujarati",
-            Language::Gv => "Manx",
-            Language::Ha => "Hausa",
-            Language::He => "Hebrew",
-            Language::Hi => "Hindi",
-            Language::Ho => "Hiri Motu",
-            Language::Hr => "Croatian",
-            Language::Ht => "Haitian",
-            Language::Hu => "Hungarian",
-            Language::Hy => "Armenian",
-            Language::Hz => "Herero",
-            Language::Ia => "Interlingua",
-            Language::Id => "Indonesian",
-            Language::Ie => "Interlingue",
-            Language::Ig => "Igbo",
-            Language::Ii => "Sichuan Yi",
-            Language::Ik => "Inupiak",
-            Language::Io => "Ido",
-            Language::Is => "Icelandic",
-            Language::It => "Italian",
-            Language::Iu => "Inuktitut",
-            Language::Ja => "Japanese",
-            Language::Jv => "Javanese",
-            Language::Ka => "Georgian",
-            Language::Kg => "Kongo",
-            Language::Ki => "Kikuyu",
-            Language::Kj => "Kuanyama",
-            Language::Kk => "Kazakh",
-            Language::Kl => "Greenlandic",
-            Language::Km => "Cambodian",
-            Language::Kn => "Kannada",
-            Language::Ko => "Korean",
-            Language::Kr => "Kanuri",
-            Language::Ks => "Kashmiri",
-            Language::Ku => "Kurdish",
-            Language::Kv => "Komi",
-            Language::Kw => "Cornish",
-            Language::Ky => "Kirghiz",
-            Language::La => "Latin",
-            Language::Lb => "Luxembourgish",
-            Language::Lg => "Ganda",
-            Language::Li => "Limburgian",
-            Language::Ln => "Lingala",
-            Language::Lo => "Laotian",
-            Language::Lt => "Lithuanian",
-            Language::Lu => "Luba-Katanga",
-            Language::Lv => "Latvian",
-            Language::Mg => "Malagasy",
-            Language::Mh => "Marshallese",
-            Language::Mi => "Maori",
-            Language::Mk => "Macedonian",
-            Language::Ml => "Malayalam",
-            Language::Mn => "Mongolian",
-            Language::Mo => "Moldovan",
-            Language::Mr => "Marathi",
-            Language::Ms => "Malay",
-            Language::Mt => "Maltese",
-            Language::My => "Burmese",
-            Language::Na => "Nauruan",
-            Language::Nb => "Norwegian Bokmål",
-            Language::Nd => "North Ndebele",
-            Language::Ne => "Nepali",
-            Language::Ng => "Ndonga",
-            Language::Nl => "Dutch",
-            Language::Nn => "Norwegian Nynorsk",
-            Language::No => "Norwegian",
-            Language::Nr => "South Ndebele",
-            Language::Nv => "Navajo",
-            Language::Ny => "Chichewa",
-            Language::Oc => "Occitan",
-            Language::Oj => "Ojibwa",
-            Language::Om => "Oromo",
-            Language::Or => "Oriya",
-            Language::Os => "Ossetian / Ossetic",
-            Language::Pa => "Panjabi / Punjabi",
-            Language::Pi => "Pali",
-            Language::Pl => "Polish",
-            Language::Ps => "Pashto",
-            Language::Pt => "Portuguese",
-            Language::Qu => "Quechua",
-            Language::Rm => "Raeto Romance",
-            Language::Rn => "Kirundi",
-            Language::Ro => "Romanian",
-            Language::Ru => "Russian",
-            Language::Rw => "Rwandi",
-            Language::Sa => "Sanskrit",
-            Language::Sc => "Sardinian",
-            Language::Sd => "Sindhi",
-            Language::Se => "Northern Sami",
-            Language::Sg => "Sango",
-            Language::Sh => "Serbo-Croatian",
-            Language::Si => "Sinhalese",
-            Language::Sk => "Slovak",
-            Language::Sl => "Slovenian",
-            Language::Sm => "Samoan",
-            Language::Sn => "Shona",
-            Language::So => "Somalia",
-            Language::Sq => "Albanian",
-            Language::Sr => "Serbian",
-            Language::Ss => "Swati",
-            Language::St => "Southern Sotho",
-            Language::Su => "Sundanese",
-            Language::Sv => "Swedish",
-            Language::Sw => "Swahili",
-            Language::Ta => "Tamil",
-            Language::Te => "Telugu",
-            Language::Tg => "Tajik",
-            Language::Th => "Thai",
-            Language::Ti => "Tigrinya",
-            Language::Tk => "Turkmen",
-            Language::Tl => "Tagalog / Filipino",
-            Language::Tn => "Tswana",
-            Language::To => "Tonga",
-            Language::Tr => "Turkish",
-            Language::Ts => "Tsonga",
-            Language::Tt => "Tatar",
-            Language::Tw => "Twi",
-            Language::Ty => "Tahitian",
-            Language::Ug => "Uyghur",
-            Language::Uk => "Ukrainian",
-            Language::Ur => "Urdu",
-            Language::Uz => "Uzbek",
-            Language::Ve => "Venda",
-            Language::Vi => "Vietnamese",
-            Language::Vo => "Volapük",
-            Language::Wa => "Walloon",
-            Language::Wo => "Wolof",
-            Language::Xh => "Xhosa",
-            Language::Yi => "Yiddish",
-            Language::Yo => "Yoruba",
-            Language::Za => "Zhuang",
-            Language::Zh => "Chinese",
-            Language::Zu => "Zulu",
+impl std::str::FromStr for Language {
+    type Err = UnknownLanguage;
+
+    fn from_str(tag: &str) -> Result<Self, Self::Err> {
+        let mut subtags = tag.split('-').peekable();
+        let is_known = subtags.next().is_some_and(|code| CODES.contains(&code));
+        subtags.next_if(|subtag| is_script(subtag));
+        subtags.next_if(|subtag| is_region(subtag));
+        if !is_known || subtags.next().is_some() {
+            return Err(UnknownLanguage(tag.to_owned()));
         }
+        tag.parse()
+            .map(Self)
+            .map_err(|_| UnknownLanguage(tag.to_owned()))
     }
+}
+
+/// Whether a subtag is written like an ISO 15924 script, such as `Hans`.
+fn is_script(subtag: &str) -> bool {
+    subtag.len() == 4
+        && subtag.starts_with(|first: char| first.is_ascii_uppercase())
+        && subtag.chars().skip(1).all(|c| c.is_ascii_lowercase())
+}
+
+/// Whether a subtag is written like an ISO 3166-1 country, such as `BR`, or like a UN M49 area,
+/// such as `419` for Latin America.
+fn is_region(subtag: &str) -> bool {
+    (subtag.len() == 2 && subtag.chars().all(|c| c.is_ascii_uppercase()))
+        || (subtag.len() == 3 && subtag.chars().all(|c| c.is_ascii_digit()))
+}
+
+impl TryFrom<String> for Language {
+    type Error = UnknownLanguage;
+
+    fn try_from(tag: String) -> Result<Self, Self::Error> {
+        tag.parse()
+    }
+}
+
+impl From<Language> for String {
+    fn from(language: Language) -> Self {
+        language.code().to_owned()
+    }
+}
+
+impl std::fmt::Display for Language {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.pad(self.code())
+    }
+}
+
+/// Defines the known languages, each by its constant, its ISO 639-1 code and its English name.
+macro_rules! languages {
+    ($($constant:ident $code:literal $name:literal,)*) => {
+        #[expect(
+            non_upper_case_globals,
+            reason = "a constant is used like the variant of an enum, as in `Language::En`"
+        )]
+        impl Language {
+            $(
+                #[doc = concat!($name, ".")]
+                pub const $constant: Self = Self(tinystr!(11, $code));
+            )*
+        }
+
+        /// The ISO 639-1 codes of all known languages.
+        const CODES: &[&str] = &[$($code),*];
+    };
+}
+
+languages! {
+    Aa "aa" "Afar",
+    Ab "ab" "Abkhazian",
+    Af "af" "Afrikaans",
+    Ak "ak" "Akan",
+    Am "am" "Amharic",
+    An "an" "Aragonese",
+    Ar "ar" "Arabic",
+    As "as" "Assamese",
+    Av "av" "Avar",
+    Ay "ay" "Aymara",
+    Az "az" "Azerbaijani",
+    Ba "ba" "Bashkir",
+    Be "be" "Belarusian",
+    Bg "bg" "Bulgarian",
+    Bh "bh" "Bihari",
+    Bi "bi" "Bislama",
+    Bm "bm" "Bambara",
+    Bn "bn" "Bengali",
+    Bo "bo" "Tibetan",
+    Br "br" "Breton",
+    Bs "bs" "Bosnian",
+    Ca "ca" "Catalan",
+    Ce "ce" "Chechen",
+    Ch "ch" "Chamorro",
+    Co "co" "Corsican",
+    Cr "cr" "Cree",
+    Cs "cs" "Czech",
+    Cu "cu" "Old Church Slavonic / Old Bulgarian",
+    Cv "cv" "Chuvash",
+    Cy "cy" "Welsh",
+    Da "da" "Danish",
+    De "de" "German",
+    Dv "dv" "Divehi",
+    Dz "dz" "Dzongkha",
+    Ee "ee" "Ewe",
+    El "el" "Greek",
+    En "en" "English",
+    Eo "eo" "Esperanto",
+    Es "es" "Spanish",
+    Et "et" "Estonian",
+    Eu "eu" "Basque",
+    Fa "fa" "Persian",
+    Ff "ff" "Peul",
+    Fi "fi" "Finnish",
+    Fj "fj" "Fijian",
+    Fo "fo" "Faroese",
+    Fr "fr" "French",
+    Fy "fy" "West Frisian",
+    Ga "ga" "Irish",
+    Gd "gd" "Scottish Gaelic",
+    Gl "gl" "Galician",
+    Gn "gn" "Guarani",
+    Gu "gu" "Gujarati",
+    Gv "gv" "Manx",
+    Ha "ha" "Hausa",
+    He "he" "Hebrew",
+    Hi "hi" "Hindi",
+    Ho "ho" "Hiri Motu",
+    Hr "hr" "Croatian",
+    Ht "ht" "Haitian",
+    Hu "hu" "Hungarian",
+    Hy "hy" "Armenian",
+    Hz "hz" "Herero",
+    Ia "ia" "Interlingua",
+    Id "id" "Indonesian",
+    Ie "ie" "Interlingue",
+    Ig "ig" "Igbo",
+    Ii "ii" "Sichuan Yi",
+    Ik "ik" "Inupiak",
+    Io "io" "Ido",
+    Is "is" "Icelandic",
+    It "it" "Italian",
+    Iu "iu" "Inuktitut",
+    Ja "ja" "Japanese",
+    Jv "jv" "Javanese",
+    Ka "ka" "Georgian",
+    Kg "kg" "Kongo",
+    Ki "ki" "Kikuyu",
+    Kj "kj" "Kuanyama",
+    Kk "kk" "Kazakh",
+    Kl "kl" "Greenlandic",
+    Km "km" "Cambodian",
+    Kn "kn" "Kannada",
+    Ko "ko" "Korean",
+    Kr "kr" "Kanuri",
+    Ks "ks" "Kashmiri",
+    Ku "ku" "Kurdish",
+    Kv "kv" "Komi",
+    Kw "kw" "Cornish",
+    Ky "ky" "Kirghiz",
+    La "la" "Latin",
+    Lb "lb" "Luxembourgish",
+    Lg "lg" "Ganda",
+    Li "li" "Limburgian",
+    Ln "ln" "Lingala",
+    Lo "lo" "Laotian",
+    Lt "lt" "Lithuanian",
+    Lu "lu" "Luba-Katanga",
+    Lv "lv" "Latvian",
+    Mg "mg" "Malagasy",
+    Mh "mh" "Marshallese",
+    Mi "mi" "Maori",
+    Mk "mk" "Macedonian",
+    Ml "ml" "Malayalam",
+    Mn "mn" "Mongolian",
+    Mo "mo" "Moldovan",
+    Mr "mr" "Marathi",
+    Ms "ms" "Malay",
+    Mt "mt" "Maltese",
+    My "my" "Burmese",
+    Na "na" "Nauruan",
+    Nb "nb" "Norwegian Bokmål",
+    Nd "nd" "North Ndebele",
+    Ne "ne" "Nepali",
+    Ng "ng" "Ndonga",
+    Nl "nl" "Dutch",
+    Nn "nn" "Norwegian Nynorsk",
+    No "no" "Norwegian",
+    Nr "nr" "South Ndebele",
+    Nv "nv" "Navajo",
+    Ny "ny" "Chichewa",
+    Oc "oc" "Occitan",
+    Oj "oj" "Ojibwa",
+    Om "om" "Oromo",
+    Or "or" "Oriya",
+    Os "os" "Ossetian / Ossetic",
+    Pa "pa" "Panjabi / Punjabi",
+    Pi "pi" "Pali",
+    Pl "pl" "Polish",
+    Ps "ps" "Pashto",
+    Pt "pt" "Portuguese",
+    Qu "qu" "Quechua",
+    Rm "rm" "Raeto Romance",
+    Rn "rn" "Kirundi",
+    Ro "ro" "Romanian",
+    Ru "ru" "Russian",
+    Rw "rw" "Rwandi",
+    Sa "sa" "Sanskrit",
+    Sc "sc" "Sardinian",
+    Sd "sd" "Sindhi",
+    Se "se" "Northern Sami",
+    Sg "sg" "Sango",
+    Sh "sh" "Serbo-Croatian",
+    Si "si" "Sinhalese",
+    Sk "sk" "Slovak",
+    Sl "sl" "Slovenian",
+    Sm "sm" "Samoan",
+    Sn "sn" "Shona",
+    So "so" "Somalia",
+    Sq "sq" "Albanian",
+    Sr "sr" "Serbian",
+    Ss "ss" "Swati",
+    St "st" "Southern Sotho",
+    Su "su" "Sundanese",
+    Sv "sv" "Swedish",
+    Sw "sw" "Swahili",
+    Ta "ta" "Tamil",
+    Te "te" "Telugu",
+    Tg "tg" "Tajik",
+    Th "th" "Thai",
+    Ti "ti" "Tigrinya",
+    Tk "tk" "Turkmen",
+    Tl "tl" "Tagalog / Filipino",
+    Tn "tn" "Tswana",
+    To "to" "Tonga",
+    Tr "tr" "Turkish",
+    Ts "ts" "Tsonga",
+    Tt "tt" "Tatar",
+    Tw "tw" "Twi",
+    Ty "ty" "Tahitian",
+    Ug "ug" "Uyghur",
+    Uk "uk" "Ukrainian",
+    Ur "ur" "Urdu",
+    Uz "uz" "Uzbek",
+    Ve "ve" "Venda",
+    Vi "vi" "Vietnamese",
+    Vo "vo" "Volapük",
+    Wa "wa" "Walloon",
+    Wo "wo" "Wolof",
+    Xh "xh" "Xhosa",
+    Yi "yi" "Yiddish",
+    Yo "yo" "Yoruba",
+    Za "za" "Zhuang",
+    Zh "zh" "Chinese",
+    Zu "zu" "Zulu",
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Language;
+    use super::{CODES, Language, UnknownLanguage};
     use color_eyre::eyre;
     use similar_asserts::assert_eq as sim_assert_eq;
 
-    /// Every language code round-trips through display, parsing, and serde.
+    /// Every spelling that is accepted is also the one that is written.
     #[test_util::test]
-    fn test_code() -> eyre::Result<()> {
-        use std::str::FromStr;
-        for language in Language::iter() {
-            sim_assert_eq!(have: format!("{language}"), want: language.code());
-            sim_assert_eq!(have: language.to_string(), want: language.code());
-            sim_assert_eq!(have: Language::try_from(language.code()).ok(), want: Some(language));
-            sim_assert_eq!(have: Language::from_str(language.code()).ok(), want: Some(language));
+    fn a_tag_is_written_as_it_was_read() -> eyre::Result<()> {
+        let regional = ["pt-BR", "es-419", "zh-Hans", "zh-Hant-TW", "zh-Hant-419"];
+        for &code in CODES.iter().chain(&regional) {
+            let language: Language = code.parse()?;
+            sim_assert_eq!(have: language.to_string(), want: code);
+            let json = serde_json::to_value(language)?;
+            sim_assert_eq!(have: json.as_str(), want: Some(code));
+            sim_assert_eq!(have: serde_json::from_value::<Language>(json)?, want: language);
+        }
+        sim_assert_eq!(have: "pt".parse::<Language>()?, want: Language::Pt);
+        Ok(())
+    }
+
+    #[test_util::test]
+    fn other_tags_are_refused() {
+        for tag in [
+            // No known language
+            "",
+            "xx",
+            "enn",
+            "eng",
+            "EN",
+            "BR",
+            // Another spelling of a known one
+            "pt-br",
+            "pt_BR",
+            "PT-BR",
+            "zh-hans",
+            "zh-HANS",
+            " en",
+            "en ",
+            // Subtags in the wrong order, twice, empty or of another kind
+            "zh-TW-Hant",
+            "pt-BR-PT",
+            "en-",
+            "en--US",
+            "de-1996",
+            "ca-valencia",
+            "en-US-x-a",
+        ] {
             sim_assert_eq!(
-                have: serde_json::to_value(language)?.as_str(),
-                want: Some(language.code())
+                have: tag.parse::<Language>(),
+                want: Err(UnknownLanguage(tag.to_owned()))
             );
         }
+    }
 
+    #[test_util::test]
+    fn the_primary_code_leaves_out_script_and_region() -> eyre::Result<()> {
+        for (tag, primary) in [("en", "en"), ("pt-BR", "pt"), ("zh-Hant-TW", "zh")] {
+            sim_assert_eq!(have: tag.parse::<Language>()?.primary_code(), want: primary);
+        }
         Ok(())
     }
 }

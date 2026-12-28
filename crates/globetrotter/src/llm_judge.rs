@@ -98,12 +98,11 @@ pub async fn stream(
         let mut languages: Vec<LanguageText<'_>> = Vec::new();
         let mut language_spans: HashMap<&str, Span> = HashMap::new();
         for (language, text) in &translation.language {
-            let code: &'static str = (*language).into();
             languages.push(LanguageText {
-                language: code,
+                language: language.code(),
                 text: text.as_ref().as_str(),
             });
-            language_spans.insert(code, text.span.clone());
+            language_spans.insert(language.code(), text.span.clone());
         }
         if languages.len() < 2 {
             continue;

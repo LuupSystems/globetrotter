@@ -204,10 +204,8 @@ impl ToDiagnostics for ConfigError {
             ],
             Self::Serde { source, span } => vec![
                 Diagnostic::error()
-                    .with_message(self.to_string())
-                    .with_labels(vec![
-                        Label::primary(file_id, span.clone()).with_message(source.to_string()),
-                    ]),
+                    .with_message(source.to_string())
+                    .with_labels(vec![Label::primary(file_id, span.clone())]),
             ],
             Self::YAML(source) => {
                 use yaml_spanned::error::ToDiagnostics;
