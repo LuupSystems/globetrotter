@@ -104,10 +104,10 @@ Server template engines, such as Jinja, Django templates and Blade, are not supp
 files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
 reference in code to count.
 
-The text of a C++ `#define` is not code before the preprocessor has put it together:
-`prefix##translate("Open")` calls no `translate`. So a string literal and the name of a generated
-function count there as everywhere, but a call in a macro is not checked, and a key built in one,
-such as `t("status." + kind)`, keeps no key alive.
+In C++, only the preprocessor knows what a call is: `t("title")` can be a macro that makes another
+key of it. So string literals, prefixes and generated functions count as everywhere, but no call is
+checked against the catalog. The text of a `#define` is not code yet, so a key that is built in it,
+as in `#define STATUS(kind) t("status." + kind)`, keeps no key alive.
 
 In a Typst document, calls count in markup, such as `#t("invoice.title")`, and in code: `#let`
 bindings, `#{ … }` blocks, function arguments, `context` expressions, show rules and code in math.
@@ -155,7 +155,7 @@ A key built without a known prefix, such as ``t(`${kind}.title`)``, is reported 
 
 ## Check translation calls
 
-Every translation call with a literal key is checked against the catalog:
+Every translation call with a literal key is checked against the catalog, except in C++:
 
 - **`undefined-key`:** no catalog defines the key. For a key built from a literal prefix, such as
   `t("status." + kind)`, no key starts with that prefix.

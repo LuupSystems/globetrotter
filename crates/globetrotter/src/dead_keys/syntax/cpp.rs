@@ -5,7 +5,8 @@
 //! `prefix##translate("Open")` calls no `translate`, and no parser tells it from a call.
 
 use super::literals::decode_escapes;
-use super::{Dialect, GeneratedName, References};
+use super::{GeneratedName, References};
+use crate::target::Target;
 
 /// Collects the string literals and the names in a macro definition.
 pub(super) fn visit_macro(definition: &str, references: &mut References) {
@@ -32,11 +33,10 @@ pub(super) fn visit_macro(definition: &str, references: &mut References) {
             let (word, rest) = text.rest.split_at(end.unwrap_or(text.rest.len()));
             text.rest = rest;
             if !is_number {
-                let names = Dialect::Cpp.targets().iter().map(|&target| GeneratedName {
-                    target,
+                references.names.insert(GeneratedName {
+                    target: Target::Cpp,
                     name: word.to_owned(),
                 });
-                references.names.extend(names);
             }
         } else {
             text.rest = text.rest.strip_prefix(first).unwrap_or("");
@@ -54,6 +54,7 @@ struct Text<'source> {
 impl<'source> Text<'source> {
     /// Takes the value of a string literal, behind what separates tokens: whitespace, the
     /// backslash that continues a line, and comments.
+    /// If another token comes first, only what separates it is taken.
     fn next_string(&mut self) -> Option<String> {
         loop {
             let rest = self

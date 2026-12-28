@@ -111,48 +111,33 @@ fn cpp_strings_and_macros_hold_keys() {
     assert_eq!(references.literals, ["app.live".into()].into());
 }
 
-/// A C++ call has a key if its first argument is a literal, without a macro that adds to it.
+/// C++ adds a string to a string object, since it cannot add two literals.
 /// The text of a macro is no code, so nothing in it is a call.
 #[test_util::test]
-fn cpp_calls_are_recognized() {
-    let functions = ["t".to_owned()];
-    for source in [
-        r#"auto text = t("app.live");"#,
-        r#"auto text = i18n::t("app.live");"#,
-        r#"auto text = texts.t("app.live");"#,
-        r#"auto text = texts->t("app.live", 3);"#,
+fn cpp_calls_build_keys_from_prefixes() {
+    for (source, prefix) in [
+        (r#"auto text = t("app." + kind);"#, Some("app.")),
+        (r#"auto text = texts->t("app."s + kind);"#, Some("app.")),
+        (
+            r#"auto text = i18n::t(std::string("app.") + kind + ".title");"#,
+            Some("app."),
+        ),
         // A test framework's macro is a syntax error to the parser, but what is in it is not.
-        r#"TEST_CASE("texts") { CHECK(t("app.live") == "Live"); }"#,
+        (
+            r#"TEST_CASE("texts") { CHECK(t("app." + kind) == "Live"); }"#,
+            Some("app."),
+        ),
+        (r#"auto text = t(name("app.") + kind);"#, None),
+        (r#"#pragma t("app." + kind)"#, None),
+        (r#"#define TEXT(kind) t("app." + kind)"#, None),
     ] {
-        let references = scan(Path::new("app.cpp"), source, &functions)?;
-        assert_eq!(references.calls.len(), 1, "{source}");
-        assert_eq!(references.calls[0].key, "app.live", "{source}");
-        assert_eq!(
-            source.get(references.calls[0].span.clone()),
-            Some(r#""app.live""#),
-            "{source}"
-        );
-        assert!(references.dynamic.is_empty(), "{source}");
-    }
-
-    let source = r#"auto text = t("app." + kind);"#;
-    let references = scan(Path::new("app.cpp"), source, &functions)?;
-    assert_eq!(references.dynamic.len(), 1);
-    assert_eq!(references.dynamic[0].prefix.as_deref(), Some("app."));
-
-    for source in [
-        r#"auto text = t("app." SUFFIX);"#,
-        r#"auto text = t(PREFIX "live");"#,
-        "auto text = t(KEY);",
-        r#"#pragma t("app.live")"#,
-        r#"#define TEXT t("app.live")"#,
-        // `##` makes another name of `t`.
-        r#"#define TEXT(prefix) (prefix##t("app.live"))"#,
-        r#"#define TEXT(kind) t("app." + kind)"#,
-    ] {
-        let references = scan(Path::new("app.cpp"), source, &functions)?;
-        assert_eq!(references.calls, Vec::new(), "{source}");
-        assert!(references.dynamic.is_empty(), "{source}");
+        let references = scan(Path::new("app.cpp"), source, &["t".into()])?;
+        let prefixes: Vec<_> = references
+            .dynamic
+            .iter()
+            .map(|reference| reference.prefix.as_deref())
+            .collect();
+        assert_eq!(prefixes, Vec::from_iter(prefix.map(Some)), "{source}");
     }
 }
 

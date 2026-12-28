@@ -222,14 +222,17 @@ pub(crate) fn scan_config(
             )));
         }
         // Old C and C++ files are often in another encoding, mostly because of a comment.
-        let bytes = std::fs::read(&path)?;
-        let undecoded = std::str::from_utf8(&bytes)
-            .err()
-            .map(|err| err.valid_up_to());
-        let content = String::from_utf8_lossy(&bytes).into_owned();
-        let references = source::scan(&path, &content, &usages.functions)
+        let (content, undecoded) = match String::from_utf8(std::fs::read(&path)?) {
+            Ok(content) => (content, None),
+            Err(err) => (
+                String::from_utf8_lossy(err.as_bytes()).into_owned(),
+                Some(err.utf8_error().valid_up_to()),
+            ),
+        };
+        let mut references = source::scan(&path, &content, &usages.functions)
             .map_err(|err| std::io::Error::new(err.kind(), format!("{}: {err}", path.display())))?;
-        if let Some(offset) = references.syntax_error.or(undecoded) {
+        references.add_syntax_error(undecoded);
+        if let Some(offset) = references.syntax_error {
             syntax_errors.insert(SyntaxError::new(path.clone(), &content, offset));
         }
         literals.extend(
@@ -252,25 +255,23 @@ pub(crate) fn scan_config(
                     .filter_map(|usage| usage.prefix.clone()),
             );
         }
-        // Text scans infer prefixes without call context, so only prefixes from recognized
-        // calls are checked against the catalog.
-        let prefixes: Vec<_> = if cfg!(feature = "tree-sitter") {
-            references
-                .dynamic
-                .iter()
+        // A key that was not decoded is another one than the source names.
+        let is_checkable = undecoded.is_none()
+            && source::Dialect::for_path(&path).is_some_and(source::Dialect::has_checkable_calls);
+        if is_checkable {
+            let prefixes = references.dynamic.iter();
+            let prefixes: Vec<_> = prefixes
                 .filter(|usage| usage.prefix.is_some())
                 .cloned()
-                .collect()
-        } else {
-            Vec::new()
-        };
-        if !references.calls.is_empty() || !prefixes.is_empty() {
-            calls.push(call_checks::CallSource {
-                path: path.clone(),
-                content: content.clone(),
-                calls: references.calls,
-                prefixes,
-            });
+                .collect();
+            if !references.calls.is_empty() || !prefixes.is_empty() {
+                calls.push(call_checks::CallSource {
+                    path: path.clone(),
+                    content: content.clone(),
+                    calls: references.calls,
+                    prefixes,
+                });
+            }
         }
         if usages.dynamic != DynamicUsages::Allow && !references.dynamic.is_empty() {
             dynamic.push(DynamicSource {
@@ -389,6 +390,30 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
         std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    /// A call in C++ can be a macro that makes another key, and a key that was not decoded is
+    /// another one, so neither is checked against the catalog.
+    #[cfg(feature = "tree-sitter")]
+    #[test_util::test]
+    fn only_reliable_calls_are_checked() -> eyre::Result<()> {
+        let source = br#"t("gone"); t("gone." + kind);"#;
+        for (name, comment, is_checked) in [
+            ("app.js", &b"// UTF-8\n"[..], true),
+            ("app.js", b"// Latin-1: \xfc\n", false),
+            ("app.cpp", b"// UTF-8\n", false),
+        ] {
+            let dir = temp_dir("checked-calls")?;
+            std::fs::write(dir.join(name), [comment, source].concat())?;
+            let usages = UsageConfig {
+                roots: vec![dir.clone()],
+                ..UsageConfig::default()
+            };
+            let scan = super::scan_config(&[], &usages, &BTreeSet::new())?;
+            assert_eq!(!scan.calls.is_empty(), is_checked, "{name}: {comment:?}");
+            std::fs::remove_dir_all(dir)?;
+        }
         Ok(())
     }
 

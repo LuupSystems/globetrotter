@@ -91,7 +91,12 @@ pub(super) fn literal(
     source: &str,
     dialect: Dialect,
 ) -> io::Result<Option<String>> {
-    let node = unwrap_expression(node);
+    let mut node = unwrap_expression(node);
+    if dialect == Dialect::Cpp
+        && let Some(string) = string_object(node, source)?
+    {
+        node = string;
+    }
     if matches!(dialect, Dialect::Python | Dialect::Cpp) && node.kind() == "concatenated_string" {
         let mut value = String::new();
         let mut cursor = node.walk();
@@ -154,6 +159,28 @@ pub(super) fn literal(
             decode_escapes(body)
         },
     ))
+}
+
+/// Returns the literal of a C++ string object, such as `"inbox."s` or `std::string("inbox.")`.
+/// C++ adds a string to such an object, since it cannot add two literals.
+fn string_object<'a>(node: Node<'a>, source: &str) -> io::Result<Option<Node<'a>>> {
+    let literal = match node.kind() {
+        "user_defined_literal" => node.named_child(0),
+        "call_expression" => {
+            let Some(function) = node.child_by_field_name("function") else {
+                return Ok(None);
+            };
+            let arguments = node.child_by_field_name("arguments");
+            let is_string = text(function, source)?
+                .to_ascii_lowercase()
+                .ends_with("string");
+            arguments
+                .filter(|arguments| is_string && arguments.named_child_count() == 1)
+                .and_then(|arguments| arguments.named_child(0))
+        }
+        _ => None,
+    };
+    Ok(literal.filter(|literal| is_string(*literal)))
 }
 
 fn string_body(raw: &str, dialect: Dialect) -> Option<(&str, bool)> {
