@@ -23,7 +23,7 @@ globetrotter format --check
 globetrotter lint
 globetrotter
 git add --intent-to-add generated/
-git diff --exit-code -- generated/
+git diff --exit-code HEAD -- generated/
 ```
 
 Replace `generated/` with the output paths of your config. `git add --intent-to-add` makes a generated
@@ -40,8 +40,8 @@ files. Update the pin and the generated files together:
 "github:LuupSystems/globetrotter" = "0.1.0"
 ```
 
-If the project has a `mise.lock`, run `mise lock` and commit that file too, since the job installs only
-what is locked.
+If the project has a `mise.lock`, run `mise lock --platform linux-x64` and commit that file too, since
+the job installs only what is locked for its platform.
 
 This job installs the released binary:
 
@@ -70,7 +70,7 @@ jobs:
         run: |
           globetrotter
           git add --intent-to-add generated/
-          git diff --exit-code -- generated/
+          git diff --exit-code HEAD -- generated/
 ```
 
 ## Generate instead of commit
