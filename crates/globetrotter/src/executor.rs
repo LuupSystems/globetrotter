@@ -959,8 +959,9 @@ impl Executor {
             }
             for key in scan.unused {
                 usage_diagnostics.insert(
-                    crate::dead_keys::unused_diagnostic(&key, self.lint_strict()),
+                    crate::dead_keys::unused_diagnostic(&key.key, self.lint_strict()),
                     &owner,
+                    key.unread_files,
                 );
             }
             call_checks.add(
@@ -993,7 +994,7 @@ impl Executor {
                             } else {
                                 "review this dynamic usage; a specific literal prefix keeps matching keys alive"
                             })]);
-                        usage_diagnostics.insert(diagnostic, &owner);
+                        usage_diagnostics.insert(diagnostic, &owner, BTreeSet::new());
                     }
                 }
             }
@@ -1027,7 +1028,7 @@ impl Executor {
                     .with_message(finding.message)
                     .with_labels(labels);
                 for owner in &finding.owners {
-                    usage_diagnostics.insert(diagnostic.clone(), owner);
+                    usage_diagnostics.insert(diagnostic.clone(), owner, BTreeSet::new());
                 }
             }
         }
@@ -1058,7 +1059,7 @@ impl Executor {
                 .iter()
                 .any(|config| !config.config.usages.roots.is_empty());
         let excluded = if scan_usages {
-            output_files(&configs)
+            own_files(&configs)
         } else {
             BTreeSet::new()
         };
@@ -1174,10 +1175,17 @@ struct UsageDiagnosticIdentity {
 struct OwnedUsageDiagnostic {
     diagnostic: Diagnostic<FileId>,
     owners: BTreeSet<String>,
+    /// Those of all owners, since each has its own source roots.
+    unread_files: BTreeSet<PathBuf>,
 }
 
 impl UsageDiagnostics {
-    fn insert(&mut self, diagnostic: Diagnostic<FileId>, owner: &str) {
+    fn insert(
+        &mut self,
+        diagnostic: Diagnostic<FileId>,
+        owner: &str,
+        unread_files: BTreeSet<PathBuf>,
+    ) {
         let Some(label) = diagnostic.labels.first() else {
             return;
         };
@@ -1192,14 +1200,16 @@ impl UsageDiagnostics {
             message: diagnostic.message.clone(),
             label_message: label.message.clone(),
         };
-        self.findings
+        let finding = self
+            .findings
             .entry(identity)
             .or_insert_with(|| OwnedUsageDiagnostic {
                 diagnostic,
                 owners: BTreeSet::new(),
-            })
-            .owners
-            .insert(owner.to_owned());
+                unread_files: BTreeSet::new(),
+            });
+        finding.owners.insert(owner.to_owned());
+        finding.unread_files.extend(unread_files);
     }
 
     fn finish(self) -> Vec<Diagnostic<FileId>> {
@@ -1207,6 +1217,8 @@ impl UsageDiagnostics {
         self.findings
             .into_values()
             .map(|mut finding| {
+                let unread_files = crate::dead_keys::unread_files_note(&finding.unread_files);
+                finding.diagnostic.notes.extend(unread_files);
                 finding.diagnostic.notes.push(format!(
                     "configs: {}",
                     finding.owners.into_iter().collect::<Vec<_>>().join(", ")
@@ -1231,26 +1243,33 @@ fn generated_names(config: &config::Config, key: &str) -> BTreeSet<GeneratedName
         .collect()
 }
 
-fn insert_output_file(files: &mut BTreeSet<PathBuf>, base: Option<&Path>, path: &Path) {
+fn insert_own_file(files: &mut BTreeSet<PathBuf>, base: Option<&Path>, path: &Path) {
     if let Ok(canonical) = resolve_path(base, path).canonicalize() {
         files.insert(canonical);
     }
 }
 
-/// Generated files are excluded without hiding handwritten consumers that share
-/// their directory, including explicitly configured usage roots.
-fn output_files(configs: &config::Configs<FileId>) -> BTreeSet<PathBuf> {
-    let mut dirs = BTreeSet::new();
+/// The catalogs and generated files, which name keys without using them.
+///
+/// Handwritten consumers that share a directory with them are not hidden, including
+/// explicitly configured usage roots.
+fn own_files(configs: &config::Configs<FileId>) -> BTreeSet<PathBuf> {
+    // An input that cannot be resolved is reported when its catalog is read.
+    let catalogs = resolve_input_files(configs, false, &mut Vec::new()).unwrap_or_default();
+    let mut files = BTreeSet::new();
+    for path in catalogs {
+        insert_own_file(&mut files, None, &path);
+    }
     for config_file in configs {
         let base = config_file.config_dir.as_deref();
         for output in &config_file.config.outputs.json {
-            insert_output_file(&mut dirs, base, output.path.as_ref());
+            insert_own_file(&mut files, base, output.path.as_ref());
         }
         for binding in &config_file.config.outputs.bindings {
-            insert_output_file(&mut dirs, base, &binding.path);
+            insert_own_file(&mut files, base, &binding.path);
         }
     }
-    dirs
+    files
 }
 
 /// Resolves all unique translation input paths referenced by `configs`.
@@ -1605,42 +1624,50 @@ mod tests {
 
     /// The configured output files are collected without their siblings.
     #[test_util::test]
-    fn output_files_include_all_generated_files() -> eyre::Result<()> {
+    fn own_files_are_catalogs_and_generated_files() -> eyre::Result<()> {
         use crate::target::Target;
 
-        let base = temp_dir("output-files")?;
+        let base = temp_dir("own-files")?;
         std::fs::create_dir_all(base.join("generated"))?;
         for file in [
             "en.json",
             "translations.rs",
             "translations.typ",
             "handwritten.rs",
+            "catalog.toml",
         ] {
             std::fs::write(base.join("generated").join(file), "")?;
         }
         let configs = vec![config::ConfigFile {
             file_id: None,
             config_dir: Some(base.clone()),
-            config: config::Config::new("demo").with_outputs(
-                config::Outputs::new()
-                    .with_json([config::JsonOutputConfig::new("generated/en.json")])
-                    .with_binding(config::Binding::new(
-                        Target::Rust,
-                        "generated/translations.rs",
-                    ))
-                    .with_binding(config::Binding::new(
-                        Target::Typst,
-                        "generated/translations.typ",
-                    )),
-            ),
+            config: config::Config::new("demo")
+                .with_input(config::Input::new("generated/*.toml"))
+                .with_outputs(
+                    config::Outputs::new()
+                        .with_json([config::JsonOutputConfig::new("generated/en.json")])
+                        .with_binding(config::Binding::new(
+                            Target::Rust,
+                            "generated/translations.rs",
+                        ))
+                        .with_binding(config::Binding::new(
+                            Target::Typst,
+                            "generated/translations.typ",
+                        )),
+                ),
         }];
 
         let generated = base.canonicalize()?.join("generated");
         assert_eq!(
-            output_files(&configs),
-            ["en.json", "translations.rs", "translations.typ"]
-                .map(|file| generated.join(file))
-                .into()
+            own_files(&configs),
+            [
+                "catalog.toml",
+                "en.json",
+                "translations.rs",
+                "translations.typ"
+            ]
+            .map(|file| generated.join(file))
+            .into()
         );
 
         std::fs::remove_dir_all(base)?;

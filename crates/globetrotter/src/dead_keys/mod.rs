@@ -20,7 +20,7 @@ use globetrotter_model::{
     diagnostics::{DiagnosticExt, FileId, Span},
     lint::{AllowEntry, LintCode, is_allowed},
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Oversized source files fail the scan instead of producing incomplete usage results.
@@ -65,12 +65,19 @@ fn is_source_file(path: &Path) -> bool {
 /// Keeps one catalog's usage outcomes separate from diagnostic ownership.
 #[derive(Default)]
 pub(crate) struct UsageScan {
-    pub unused: Vec<DefinedKey>,
+    pub unused: Vec<UnusedKey>,
     pub dynamic: Vec<DynamicSource>,
     /// Static and prefixed dynamic calls, checked across configs by [`call_checks`].
     pub calls: Vec<call_checks::CallSource>,
     /// The first syntax error of each file that has one.
     pub syntax_errors: BTreeSet<SyntaxError>,
+}
+
+/// A key without a use in the files that the scan reads.
+pub(crate) struct UnusedKey {
+    pub key: DefinedKey,
+    /// The files with the key in their text, but that no parser reads as code.
+    pub unread_files: BTreeSet<PathBuf>,
 }
 
 /// Where a parser could not read a source file, so that references may be missing.
@@ -124,8 +131,14 @@ pub fn find_unused_keys(
         ..UsageConfig::default()
     };
     let result = scan_config(keys, &usages, excluded)?;
-    let unused = result.unused.iter();
-    let mut diagnostics: Vec<_> = unused.map(|key| unused_diagnostic(key, strict)).collect();
+    let unused = result.unused.iter().map(|unused| {
+        let mut diagnostic = unused_diagnostic(&unused.key, strict);
+        diagnostic
+            .notes
+            .extend(unread_files_note(&unused.unread_files));
+        diagnostic
+    });
+    let mut diagnostics: Vec<_> = unused.collect();
     if !diagnostics.is_empty() {
         diagnostics.extend(syntax_error_note(&result.syntax_errors));
     }
@@ -143,6 +156,25 @@ pub(crate) fn unused_diagnostic(key: &DefinedKey, strict: bool) -> Diagnostic<Fi
             Label::primary(key.file_id, key.span.clone())
                 .with_message("defined here but not referenced in this config's source roots"),
         ])
+}
+
+/// Names the files that may use a key although it is reported as unused.
+pub(crate) fn unread_files_note(files: &BTreeSet<PathBuf>) -> Option<String> {
+    let files = first_lines(files.iter().map(|path| path.display())).join("\n");
+    (!files.is_empty())
+        .then(|| format!("the key is in the text of files that are not read as code:\n{files}"))
+}
+
+/// Lists the first few of `items`, and how many there are besides.
+fn first_lines<T: std::fmt::Display>(items: impl IntoIterator<Item = T>) -> Vec<String> {
+    const SHOWN: usize = 3;
+    let mut lines: Vec<String> = items.into_iter().map(|item| item.to_string()).collect();
+    if lines.len() > SHOWN {
+        let more = lines.len() - SHOWN;
+        lines.truncate(SHOWN);
+        lines.push(format!("and {more} more"));
+    }
+    lines
 }
 
 fn source_files(
@@ -199,6 +231,12 @@ struct SourceText {
 
 impl SourceText {
     fn read(path: &Path) -> std::io::Result<Self> {
+        if std::fs::metadata(path)?.len() > MAX_FILE_BYTES {
+            return Err(std::io::Error::other(format!(
+                "{} exceeds the usage scanner's 4 MiB limit; exclude generated files with an ignore rule",
+                path.display()
+            )));
+        }
         Ok(match String::from_utf8(std::fs::read(path)?) {
             Ok(content) => Self {
                 content,
@@ -230,21 +268,26 @@ pub(crate) fn scan_config(
     let mut calls = Vec::new();
     let mut syntax_errors = BTreeSet::new();
     let mut scanned = BTreeSet::new();
+    let mut unread = Vec::new();
     for entry in files {
         let entry = entry.map_err(std::io::Error::other)?;
-        if !entry.file_type().is_some_and(|kind| kind.is_file()) || !is_source_file(entry.path()) {
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
             continue;
         }
-        let path = entry.path().canonicalize()?;
+        let is_source = is_source_file(entry.path());
+        let path = match entry.path().canonicalize() {
+            Err(_) if !is_source => continue,
+            path => path?,
+        };
         if excluded.contains(&path) || !scanned.insert(path.clone()) {
             continue;
         }
-        let metadata = entry.metadata().map_err(std::io::Error::other)?;
-        if metadata.len() > MAX_FILE_BYTES {
-            return Err(std::io::Error::other(format!(
-                "{} exceeds the usage scanner's 4 MiB limit; exclude generated files with an ignore rule",
-                path.display()
-            )));
+        // The expressions of a Blade template are text to the parser for PHP.
+        if !is_source || path.to_string_lossy().ends_with(".blade.php") {
+            unread.push(path.clone());
+        }
+        if !is_source {
+            continue;
         }
         let SourceText { content, undecoded } = SourceText::read(&path)?;
         let mut references = source::scan(&path, &content, &usages.functions)
@@ -310,22 +353,52 @@ pub(crate) fn scan_config(
         .cloned()
         .collect();
     Ok(UsageScan {
-        unused,
+        unused: find_in_unread_files(unused, &unread),
         dynamic,
         calls,
         syntax_errors,
     })
 }
 
+/// Finds the unused keys in the text of files that no parser reads as code.
+///
+/// A key counts if it is in quotes, or on its own if it has a dot.
+/// Any text can contain a word such as `title`.
+fn find_in_unread_files(unused: Vec<DefinedKey>, files: &[PathBuf]) -> Vec<UnusedKey> {
+    let names = unused.iter().map(|key| key.key.clone());
+    let mut found: BTreeMap<String, BTreeSet<PathBuf>> =
+        names.map(|name| (name, BTreeSet::new())).collect();
+    // Without a key to look for, no file has to be read.
+    let files = if found.is_empty() { &[] } else { files };
+    for path in files {
+        if !std::fs::metadata(path).is_ok_and(|metadata| metadata.len() <= MAX_FILE_BYTES) {
+            continue;
+        }
+        // Images and most other files without text are no UTF-8.
+        let Ok(content) = std::fs::read_to_string(path) else {
+            continue;
+        };
+        // Other quotes between two of a kind belong to the text, as in `"user's"`.
+        let quoted = ['"', '\'', '`'].into_iter();
+        let quoted = quoted.flat_map(|quote| content.split(quote));
+        let words = content.split(|c| !is_key_char(c));
+        for text in quoted.chain(words.filter(|word| word.contains('.'))) {
+            if let Some(files) = found.get_mut(text) {
+                files.insert(path.clone());
+            }
+        }
+    }
+    let unused = unused.into_iter().map(|key| UnusedKey {
+        unread_files: found.remove(&key.key).unwrap_or_default(),
+        key,
+    });
+    unused.collect()
+}
+
 /// Explains that keys may be reported as unused because of files that were not fully read.
 pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagnostic<FileId>> {
-    const SHOWN: usize = 3;
     if errors.is_empty() {
         return None;
-    }
-    let mut notes: Vec<String> = errors.iter().take(SHOWN).map(ToString::to_string).collect();
-    if errors.len() > SHOWN {
-        notes.push(format!("and {} more", errors.len() - SHOWN));
     }
     let files = if errors.len() == 1 { "file" } else { "files" };
     let note = Diagnostic::note()
@@ -334,7 +407,7 @@ pub(crate) fn syntax_error_note(errors: &BTreeSet<SyntaxError>) -> Option<Diagno
              it is reported as unused",
             errors.len()
         ))
-        .with_notes(notes);
+        .with_notes(first_lines(errors));
     Some(note)
 }
 
@@ -502,7 +575,8 @@ mod tests {
                 ..UsageConfig::default()
             };
             let scan = super::scan_config(&keys, &usages, &BTreeSet::new())?;
-            let unused: Vec<String> = scan.unused.into_iter().map(|key| key.key).collect();
+            let unused = scan.unused.into_iter().map(|unused| unused.key.key);
+            let unused: Vec<String> = unused.collect();
             let dynamic: usize = scan.dynamic.iter().map(|file| file.references.len()).sum();
             Ok((unused, dynamic))
         };

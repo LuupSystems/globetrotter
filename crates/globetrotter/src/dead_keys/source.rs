@@ -73,10 +73,10 @@ impl Dialect {
                 "rs" => Self::Rust,
                 "go" => Self::Go,
                 "py" => Self::Python,
-                "rb" => Self::Ruby,
-                "php" => Self::Php,
+                "rb" | "rake" => Self::Ruby,
+                "php" | "phtml" => Self::Php,
                 "java" => Self::Java,
-                "kt" => Self::Kotlin,
+                "kt" | "kts" => Self::Kotlin,
                 "swift" => Self::Swift,
                 "dart" => Self::Dart,
                 "ex" | "exs" => Self::Elixir,
@@ -84,7 +84,8 @@ impl Dialect {
                 "zig" => Self::Zig,
                 "cs" => Self::CSharp,
                 // A `.h` file can also be C or Objective-C, which the C++ grammar mostly reads.
-                "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "h" => Self::Cpp,
+                "cpp" | "cc" | "cxx" | "c++" | "cppm" | "ixx" | "hpp" | "hh" | "hxx" | "h++"
+                | "h" | "inl" | "ipp" | "tpp" => Self::Cpp,
                 "typ" => Self::Typst,
                 "html" | "htm" => Self::Html,
                 "vue" => Self::Vue,
