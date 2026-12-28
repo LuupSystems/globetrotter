@@ -78,6 +78,13 @@ pub(super) fn visit_template(
         }
         return parse_region(source, injected, Some(node.range()), functions, references);
     }
+    if node.kind() == "attribute_value"
+        && node.named_child_count() == 0
+        && is_component_attribute(node, source, dialect)?
+    {
+        let value = html_escape::decode_html_entities(text(node, source)?);
+        references.literals.insert(value.into_owned());
+    }
     let mut cursor = node.walk();
     for child in node.named_children(&mut cursor) {
         visit(child, source, dialect, functions, references)?;
@@ -657,6 +664,33 @@ fn tag_end(markup: &str) -> Option<usize> {
         closing.eq_ignore_ascii_case(name).then_some(index)
     });
     Some(end + close?)
+}
+
+/// Returns whether an attribute belongs to a component, to which it is an argument.
+///
+/// The names of HTML elements have only lowercase letters and digits, and in an HTML file also
+/// capital letters.
+/// Any other name is taken for a component, even `linearGradient` of SVG, since a missed use is
+/// worse than a missed unused key.
+fn is_component_attribute(value: Node<'_>, source: &str, dialect: Dialect) -> io::Result<bool> {
+    let tag = std::iter::successors(value.parent(), Node::parent)
+        .find(|parent| matches!(parent.kind(), "start_tag" | "self_closing_tag"));
+    let Some(tag) = tag else {
+        return Ok(false);
+    };
+    // The grammar for Vue ends a name at a dot.
+    let name = text(tag, source)?
+        .trim_start_matches('<')
+        .split(|c: char| c.is_whitespace() || matches!(c, '/' | '>'))
+        .next()
+        .unwrap_or_default();
+    let is_html = |c: char| {
+        c.is_ascii_lowercase()
+            || c.is_ascii_digit()
+            || (dialect == Dialect::Html && c.is_ascii_uppercase())
+    };
+    // `component` is Vue's element for a component that is chosen at runtime.
+    Ok(name == "component" || !name.chars().all(is_html))
 }
 
 fn is_expression_attribute(node: Node<'_>, source: &str) -> io::Result<bool> {

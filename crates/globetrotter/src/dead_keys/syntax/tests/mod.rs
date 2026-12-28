@@ -791,6 +791,65 @@ fn angular_pipes_classify_the_complete_input() {
     }
 }
 
+/// An attribute is a string argument to a component, but text in an HTML element.
+#[test_util::test]
+fn attributes_of_components_are_literals() {
+    for (name, source) in [
+        (
+            "app.vue",
+            r#"<template><Button label-key="app.live" /></template>"#,
+        ),
+        (
+            "app.vue",
+            r#"<template><i18n-t keypath="app.live">x</i18n-t></template>"#,
+        ),
+        (
+            "app.vue",
+            r#"<template><component :is="button" label="app.live" /></template>"#,
+        ),
+        (
+            "app.vue",
+            r#"<template><ui.Button label-key="app&#46;live" /></template>"#,
+        ),
+        (
+            "app.vue",
+            r#"<template><cartButton label-key="app.live" /></template>"#,
+        ),
+        ("app.svelte", r#"<Button labelKey="app.live" />"#),
+        ("app.svelte", r#"<svelte:self labelKey="app.live" />"#),
+        ("app.svelte", r"<ui.Button labelKey=app.live>x</ui.Button>"),
+        ("app.astro", r#"<Button labelKey="app.live" />"#),
+        (
+            "app.html",
+            r#"<app-button labelKey="app.live"></app-button>"#,
+        ),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        assert!(references.literals.contains("app.live"), "{source}");
+    }
+    for (name, source) in [
+        (
+            "app.vue",
+            r#"<template><h1 title="app.text">x</h1></template>"#,
+        ),
+        // The value is an expression, which reads the property `text` of `app`.
+        (
+            "app.vue",
+            r#"<template><Button :label="app.text" /></template>"#,
+        ),
+        ("app.svelte", r#"<h1 title="app.text">x</h1>"#),
+        ("app.astro", r#"<h1 title="app.text">x</h1>"#),
+        ("app.html", r#"<h1 title="app.text">x</h1>"#),
+        (
+            "app.html",
+            r#"<app-button [label]="app.text"></app-button>"#,
+        ),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        assert!(!references.literals.contains("app.text"), "{source}");
+    }
+}
+
 #[test_util::test]
 fn framework_attribute_contexts_keep_executable_expressions() {
     for (name, source) in [

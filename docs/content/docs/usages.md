@@ -102,8 +102,13 @@ The scan parses each file as its language:
 - **C++,** in `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx` and `.h` files.
 
 Server template engines, such as Jinja, Django templates and Blade, are not supported: exclude their
-files with an ignore rule. A key in a plain HTML attribute is text, not code, so it needs a
-reference in code to count.
+files with an ignore rule.
+
+In a template, a plain attribute of a component is an argument, so the key in
+`<Button label-key="cart.submit" />` counts. In an HTML element, as in `<p title="cart.submit">`, it is
+text, and the key needs a reference in code to count. The name tells them apart: that of an HTML element
+has only lowercase letters and digits, or also capital letters in an HTML file. Every other element is
+taken for a component, and so is Vue's `component`.
 
 In C++, only the preprocessor knows what a call is: `t("title")` can be a macro that makes another
 key of it. So string literals, prefixes and generated functions count as everywhere, but no call is
