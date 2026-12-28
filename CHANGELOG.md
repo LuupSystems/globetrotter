@@ -5,7 +5,7 @@
 - **Breaking: in Typst documents, a comment ends where it does in Handlebars, and whitespace control in it is an error.** `{{!--}}` and `{{!-- note --~}}` used to drop the text up to the next comment.
 - **Breaking: in Typst documents, braces that do not match are an error**, as in Handlebars. `{{name}}}` printed the extra brace.
 - **Breaking: in Typst documents, a string or bracketed segment that ends in a backslash is an error**, since the backslash escapes the closing quote or bracket.
-- **Breaking: in the Rust library, `Language` is no longer an enum.** `Language::En` and the others are constants now, and `Language::iter` and `Language::name` are gone.
+- **Breaking: in the Rust library, `Language` is no longer an enum.** `Language::En` and the others are constants now, `parse` reads a language from text, and `Language::iter`, `Language::name` and `Language::try_from` for `&str` are gone.
 - **A language can have a script and a region**, as in `pt-BR`, `es-419`, `zh-Hans` and `zh-Hant-TW`.
 - **`lint` reads C++ sources**, `.h` files included. Their string literals, the generated functions, and prefixes such as `t("status." + kind)` count as uses of keys. Calls are not checked against the catalog, since a macro can make another key of them.
 - **In Typst documents, a quoted helper argument and a bracketed segment may hold braces and escaped delimiters**, as in `{{say "{{name}}"}}` and `{{say "a \"quote\""}}`. A `}}` inside one used to end the tag.

@@ -314,7 +314,7 @@ impl Translations {
 /// Reports languages within one key that share an identical translation
 /// (after normalizing case and whitespace) — typically a value copied across
 /// languages or an untranslated placeholder.
-/// Variants of one language, such as `en` and `en-GB`, have most texts in common.
+/// A text that only variants of one language share, such as `en` and `en-GB`, is expected.
 fn lint_identical_languages(
     translation: &Translation,
     strict: bool,
@@ -1329,15 +1329,19 @@ mod tests {
         let raw = indoc::indoc! {r#"
             [greeting]
             en = "Hello"
+            en-GB = "Hello"
             de = "Hello"
             fr = "Bonjour"
         "#};
         let found = lint(raw, &[], true)?;
-        assert!(
-            found
-                .iter()
-                .any(|(code, _)| code.as_deref() == Some("identical-languages")),
-            "{found:?}"
+        let identical: Vec<_> = found
+            .iter()
+            .filter(|(code, _)| code.as_deref() == Some("identical-languages"))
+            .map(|(_, message)| message.as_str())
+            .collect();
+        assert_eq!(
+            identical,
+            ["`de`, `en`, `en-GB` translations are identical (possibly untranslated)"]
         );
 
         // Distinct translations are not flagged, nor are variants of one language.

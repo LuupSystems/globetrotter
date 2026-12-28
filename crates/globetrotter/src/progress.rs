@@ -96,12 +96,10 @@ impl Logger {
             .unwrap_or(0)
             + 3;
 
-        let target_names = Target::iter().map(|target| target.to_string());
+        let targets = Target::iter().map(|target| target.to_string().len());
         let languages = configs.iter().flat_map(|file| &file.config.languages);
-        let language_names = languages.map(|language| language.as_ref().to_string());
-        let longest_target_name = target_names
-            .chain(language_names)
-            .map(|name| name.len())
+        let longest_target_name = targets
+            .chain(languages.map(|language| language.as_ref().code().len()))
             .max()
             .unwrap_or(0);
 

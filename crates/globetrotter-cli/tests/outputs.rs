@@ -8,7 +8,8 @@ const CATALOG: &str = indoc::indoc! {r#"
     [greeting]
     en = "Hello"
     de = "Hallo"
-    pt-BR = "Olá"
+    pt = "Olá"
+    pt-BR = "Oi"
 "#};
 
 fn generate(root: &Path, config: &str) -> eyre::Result<Output> {
@@ -51,16 +52,18 @@ fn regional_languages_name_their_outputs() -> eyre::Result<()> {
     let config = indoc::indoc! {r#"
         version: 1
         config:
-          languages: [en, pt-BR]
+          languages: [pt, pt-BR]
           inputs: [catalog.toml]
           outputs: { json: "{{language}}.json" }
     "#};
     let output = generate(directory.path(), config)?;
     assert!(output.status.success(), "{output:?}");
-    let json = std::fs::read_to_string(directory.path().join("pt-BR.json"))?;
-    let json: serde_json::Value = serde_json::from_str(&json)?;
-    assert_eq!(json["language"], "pt-BR");
-    assert_eq!(json["translations"]["greeting"]["literal"], "Olá");
+    for (language, text) in [("pt", "Olá"), ("pt-BR", "Oi")] {
+        let json = directory.path().join(format!("{language}.json"));
+        let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(json)?)?;
+        assert_eq!(json["language"], language);
+        assert_eq!(json["translations"]["greeting"]["literal"], text);
+    }
     Ok(())
 }
 

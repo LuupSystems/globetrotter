@@ -1,6 +1,6 @@
 //! The languages of a catalog, as language tags.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use tinystr::{TinyAsciiStr, tinystr};
 
 /// A language, which a script and a region can narrow, such as `en`, `pt-BR` or `zh-Hant-TW`.
@@ -20,8 +20,8 @@ use tinystr::{TinyAsciiStr, tinystr};
 /// ```
 ///
 /// [BCP 47]: https://www.rfc-editor.org/info/bcp47
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
 pub struct Language(
     // Long enough for a script and a region, as in `zh-Hant-419`.
     TinyAsciiStr<11>,
@@ -29,7 +29,7 @@ pub struct Language(
 
 /// The error for a text that is no language tag, or whose language is not known.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown language `{0}`, expected a code such as `en`, `pt-BR` or `zh-Hans`")]
+#[error("unknown language {0:?}, expected a code such as `en`, `pt-BR` or `zh-Hans`")]
 pub struct UnknownLanguage(String);
 
 impl Language {
@@ -40,9 +40,9 @@ impl Language {
     }
 
     /// Returns the code of the language without its script and region, such as `pt` for `pt-BR`.
-    #[must_use]
-    pub fn primary_code(&self) -> &str {
-        self.code().split('-').next().unwrap_or_default()
+    pub(crate) fn primary_code(&self) -> &str {
+        let code = self.code();
+        code.split_once('-').map_or(code, |(primary, _)| primary)
     }
 }
 
@@ -85,9 +85,9 @@ impl TryFrom<String> for Language {
     }
 }
 
-impl From<Language> for String {
-    fn from(language: Language) -> Self {
-        language.code().to_owned()
+impl Serialize for Language {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
     }
 }
 
