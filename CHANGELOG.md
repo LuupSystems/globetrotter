@@ -15,6 +15,7 @@
 - **`lint` reports only what the templates establish.** What a helper of the application makes of a value that it is given is unknown, so a name in the block of `{{#list items}}` is no longer reported as undeclared.
 - **`format` keeps the line endings of a file.** In a checkout with CRLF, as Git for Windows can make it, `format --check` failed on formatted files.
 - **`lint` finds keys in the Angular control flow blocks `@if`, `@switch` and `@for`, and in interpolations with `<`, `>` or `&&`.** They were reported as unused.
+- **`lint` finds keys in the plain attributes of components** in Vue, Svelte, Astro and Angular templates, such as `<Button label-key="cart.submit" />` and `<i18n-t keypath="cart.terms">`. They were reported as unused.
 
 ## v0.1.0
 
