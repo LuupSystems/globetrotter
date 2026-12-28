@@ -182,7 +182,10 @@ async fn main() -> eyre::Result<std::process::ExitCode> {
 
     // Diagnostics and the final error go to stderr.
     let color_choice = options.logging.color_choice(&std::io::stderr());
-    let mut error_report = color_eyre::config::HookBuilder::default();
+    // Where an error comes from in this program only helps those who work on it.
+    let mut error_report = color_eyre::config::HookBuilder::default()
+        .display_location_section(std::env::var_os("RUST_BACKTRACE").is_some())
+        .display_env_section(false);
     if color_choice == ColorChoice::Never {
         error_report = error_report.theme(color_eyre::config::Theme::new());
     }
