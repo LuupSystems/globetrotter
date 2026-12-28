@@ -30,7 +30,8 @@ developers do, so it needs no second list of the expected keys.
 
 ## GitHub Actions
 
-This job installs `globetrotter` from crates.io, which compiles it:
+This job installs a pinned release binary for the Ubuntu runner, avoiding a build of all the source
+language parsers on every run:
 
 ```yaml {title=".github/workflows/translations.yaml"}
 name: translations
@@ -45,9 +46,18 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
       - name: Install globetrotter
-        run: cargo install --locked globetrotter-cli
+        run: |
+          version=0.0.18
+          archive="globetrotter_${version}_linux_amd64.tar.gz"
+          release="https://github.com/LuupSystems/globetrotter/releases/download/v${version}"
+          cd "$(mktemp -d)"
+          curl -fsSLO "$release/$archive"
+          curl -fsSLO "$release/checksums.txt"
+          sha256sum --check --ignore-missing checksums.txt
+          tar -xzf "$archive"
+          install -m 0755 -D globetrotter "$RUNNER_TEMP/globetrotter-bin/globetrotter"
+          echo "$RUNNER_TEMP/globetrotter-bin" >> "$GITHUB_PATH"
       - name: Check formatting
         run: globetrotter format --check
       - name: Lint translations
@@ -58,11 +68,14 @@ jobs:
           git diff --exit-code -- generated/
 ```
 
-Pin the version when the generated files must not change with a new release of `globetrotter`, and
-update the pin and the generated files together:
+Update the pin and the generated files together. For a different runner, choose the corresponding
+archive from the [releases](https://github.com/LuupSystems/globetrotter/releases).
+
+If a release binary is unavailable for your platform, install the same version from crates.io
+with a Rust toolchain instead. Allow extra time for compilation:
 
 ```sh
-cargo install --locked globetrotter-cli --version 0.1.0
+cargo install --locked globetrotter-cli --version 0.0.18
 ```
 
 ## Generate instead of commit
