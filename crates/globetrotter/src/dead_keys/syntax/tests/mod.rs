@@ -92,6 +92,13 @@ fn syntax_errors_do_not_end_the_scan() {
         ("page.astro", "<p>{", "a b", "}{t('app.live')}</p>"),
         ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
         ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
+        (
+            "app.html",
+            "<p>",
+            "{{ name",
+            "</p><p>{{ t('app.live') }}</p>",
+        ),
+        ("app.html", "@if (", "a b", ") { {{ t('app.live') }} }"),
     ] {
         let source = format!("{before}{error}{after}");
         let references = scan(Path::new(name), &source, &["t".into()])?;
@@ -660,6 +667,57 @@ fn collects_the_called_functions() {
     );
 }
 
+/// An Angular expression can hold what is markup to HTML, and what follows it is still read.
+#[test_util::test]
+fn angular_expressions_are_read_before_the_html() {
+    for source in [
+        "<p>{{ count > 0 ? t('app.live') : '' }}</p>",
+        "<p>{{ count < 1 ? t('app.live') : '' }}</p>",
+        "<p>{{ user && t('app.live') }}</p>",
+        "<p>{{ /[)]/.test(t('app.live')) }}</p>",
+        "<p data-example=\"<script>\">{{ t('app.live') }}</p><script></script>",
+        r#"<p data-path="C:\">{{ t('app.live') }}</p><i title="> 10"></i>"#,
+        "@let label = a < b ? t('app.live') : '';",
+        "@if (a<b && t('app.live'); as text) { <p>}</p> }",
+        "@if (a) { } @else  if (t('app.live')) { }",
+        "@switch (t('app.live')) { @default { } }",
+        "@switch (kind) { @case (t('app.live')) { } }",
+        "@for (label of [t('app.live')]; track label; let i = $index) { }",
+    ] {
+        let source = format!("<div>{source}</div><b>{{{{ t('app.after') }}}}</b>");
+        let references = scan(Path::new("app.html"), &source, &["t".into()])?;
+        let calls = references.calls.iter();
+        let calls: Vec<_> = calls
+            .map(|call| (call.key.as_str(), source.get(call.span.clone())))
+            .collect();
+        assert_eq!(
+            calls,
+            [
+                ("app.live", Some("'app.live'")),
+                ("app.after", Some("'app.after'"))
+            ],
+            "{source}"
+        );
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
+#[test_util::test]
+fn text_that_looks_like_angular_holds_no_keys() {
+    for source in [
+        "<p>Mail me@if.example (t('app.text')) { now }</p>",
+        "<p>@if (t('app.text')) is a block</p>",
+        "<!-- @if (t('app.text')) { {{ t('app.text') }} } -->",
+        r#"<style>a { content: "@if (t('app.text')) {}"; }</style>"#,
+        "<SCRIPT\ntype=\"text/x-template\">{{ t('app.text') }}</script >",
+    ] {
+        let references = scan(Path::new("page.html"), source, &["t".into()])?;
+        assert!(references.literals.is_empty(), "{source}");
+        assert!(references.calls.is_empty(), "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
 #[test_util::test]
 fn angular_pipes_classify_the_complete_input() {
     for (input, prefix) in [
@@ -696,7 +754,10 @@ fn framework_attribute_contexts_keep_executable_expressions() {
             "app.html",
             r#"<p (click)="doSomething(); t('app.live')"></p>"#,
         ),
-        ("app.html", r#"<p title="{{ t('app.live') }}"></p>"#),
+        (
+            "app.html",
+            r#"<p title="{{ a > b ? t('app.live') : '' }}"></p>"#,
+        ),
         ("app.html", r#"<p [title]="t(&quot;app.live&quot;)"></p>"#),
         (
             "component.astro",
