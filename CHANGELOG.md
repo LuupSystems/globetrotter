@@ -13,6 +13,7 @@
 - **`lint` understands Handlebars sections**, such as `{{#items}}{{price}}{{/items}}`. The argument is no longer reported as unused, nor the fields of its items as undeclared.
 - **`lint` compares the fields of arguments and items between languages, however they are written.** `{{i.price}}` with a block parameter and `{{price}}` are the same value, and one that a language leaves out is reported by its path, such as `items.price`.
 - **`lint` reports only what the templates establish.** What a helper of the application makes of a value that it is given is unknown, so a name in the block of `{{#list items}}` is no longer reported as undeclared.
+- **`format` keeps the line endings of a file.** In a checkout with CRLF, as Git for Windows can make it, `format --check` failed on formatted files.
 - **`lint` finds keys in the Angular control flow blocks `@if`, `@switch` and `@for`, and in interpolations with `<`, `>` or `&&`.** They were reported as unused.
 
 ## v0.1.0
