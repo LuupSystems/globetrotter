@@ -151,7 +151,19 @@ impl crate::Globetrotter {
 /// Blank lines between language keys are removed and sections are separated by
 /// exactly one blank line, but a single blank line between two comment paragraphs
 /// is preserved, so the result is clean and idempotent.
+/// The result has the line endings of the input, or those of its first line if they differ.
 fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
+    let first_line = input.split_inclusive('\n').next().unwrap_or_default();
+    let formatted = format_lines(&input.replace("\r\n", "\n"), order)?;
+    Ok(if first_line.ends_with("\r\n") {
+        formatted.replace('\n', "\r\n")
+    } else {
+        formatted
+    })
+}
+
+/// Formats a document whose lines end with LF.
+fn format_lines(input: &str, order: SortOrder) -> eyre::Result<String> {
     // Validate the original source before extracting comments so invalid input
     // still reports errors at its original locations.
     let mut doc: DocumentMut = input.parse()?;
@@ -185,7 +197,7 @@ fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
             indoc::indoc! {r"
                 {file_comments}
                 {}"},
-            formatted.trim_start_matches([' ', '\t', '\r', '\n']),
+            formatted.trim_start_matches([' ', '\t', '\n']),
             file_comments = file_comments,
         ))
     }
@@ -196,7 +208,7 @@ fn format_str(input: &str, order: SortOrder) -> eyre::Result<String> {
 /// The lexer visits comments in source order, including those inside arrays and
 /// after values or headers, which a traversal of sorted tables cannot guarantee.
 /// Standalone lines retain their indentation; inline comments start at `#!`.
-/// Comment text is copied verbatim and line endings are normalized to LF.
+/// Comment text is copied verbatim.
 fn extract_file_comments(input: &str) -> eyre::Result<(String, String)> {
     let mut comments = String::new();
     let mut body = String::new();
@@ -229,10 +241,7 @@ fn extract_file_comments(input: &str) -> eyre::Result<(String, String)> {
         body.push_str(before_content);
 
         remaining = if standalone {
-            after
-                .strip_prefix("\r\n")
-                .or_else(|| after.strip_prefix('\n'))
-                .unwrap_or(after)
+            after.strip_prefix('\n').unwrap_or(after)
         } else {
             after
         };
@@ -736,14 +745,53 @@ mod tests {
 
     #[test_util::test]
     fn file_comment_text_and_paragraph_breaks_are_verbatim() {
-        // Explicit escapes keep significant spaces, tabs, and CRLF visible.
-        let input = indoc::indoc! {"[a]\r\nen = \"A\"\r\n  #!  Grüße!  \t\r\n#!\r\n\t#!\tSecond paragraph.  "};
-        assert!(input.contains("\r\n"));
+        // Explicit escapes keep significant spaces and tabs visible.
+        let input =
+            indoc::indoc! {"[a]\nen = \"A\"\n  #!  Grüße!  \t\n#!\n\t#!\tSecond paragraph.  "};
         let want =
             indoc::indoc! {"  #!  Grüße!  \t\n#!\n\t#!\tSecond paragraph.  \n\n[a]\nen = \"A\"\n"};
         let have = format_str(input, SortOrder::Ascending)?;
         sim_assert_eq!(have: have, want: want);
         sim_assert_eq!(have: format_str(&have, SortOrder::Ascending)?, want: want);
+    }
+
+    /// A file that Git checked out with CRLF is as formatted as the same file with LF.
+    #[test_util::test]
+    fn line_endings_of_the_file_are_kept() {
+        let input = indoc::indoc! {r#"
+            [b]
+            en = """
+            one
+            two
+            """
+            # Last entry.
+
+            #! File comment.
+            [a]
+            en = "A"
+        "#};
+        let want = indoc::indoc! {r#"
+            #! File comment.
+
+            [a]
+            en = "A"
+
+            [b]
+            en = """
+            one
+            two
+            """
+            # Last entry.
+        "#};
+        let crlf = |text: &str| text.replace('\n', "\r\n");
+
+        sim_assert_eq!(have: format_str(input, SortOrder::Ascending)?, want: want);
+        sim_assert_eq!(have: format_str(&crlf(input), SortOrder::Ascending)?, want: crlf(want));
+        sim_assert_eq!(have: format_str(&crlf(want), SortOrder::Ascending)?, want: crlf(want));
+
+        // The first line decides about a file with both.
+        let mixed = crlf(input).replace("one\r\n", "one\n");
+        sim_assert_eq!(have: format_str(&mixed, SortOrder::Ascending)?, want: crlf(want));
     }
 
     #[test_util::test]

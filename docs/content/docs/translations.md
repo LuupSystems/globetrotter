@@ -115,6 +115,9 @@ Ordinary `#` comments above a key or table move with it when sorting. One direct
 entry of a table stays at the end of that table if a blank line or the end of the file follows. A
 blank line after a comment does not make it belong to the file.
 
+The line endings of a file are kept, so a checkout with CRLF, as Git for Windows makes it, is as
+formatted as one with LF.
+
 ### File-level comments
 
 Use `#!` for explanations that belong to the whole catalog:
@@ -140,8 +143,8 @@ place when new keys are added or the sort order changes.
 
 Comment text is preserved verbatim, including spaces after `#!` and empty `#!` lines used for
 paragraph breaks. Standalone comments retain their indentation; inline comments move to their own
-lines starting with `#!`. Line endings are normalized to LF. `#!` inside a quoted key or a
-translation string is ordinary text and is left untouched.
+lines starting with `#!`. `#!` inside a quoted key or a translation string is ordinary text and is
+left untouched.
 
 To migrate an existing file header, change each of its comment markers from `#` to `#!`, using
 an empty `#!` line between paragraphs. There is no automatic migration or heuristic lint warning:
