@@ -96,11 +96,10 @@ impl Logger {
             .unwrap_or(0)
             + 3;
 
-        let target_names = Target::iter().map(|target| target.to_string());
-        let language_names = Language::iter().map(|language| language.to_string());
-        let longest_target_name = target_names
-            .chain(language_names)
-            .map(|name| name.len())
+        let targets = Target::iter().map(|target| target.to_string().len());
+        let languages = configs.iter().flat_map(|file| &file.config.languages);
+        let longest_target_name = targets
+            .chain(languages.map(|language| language.as_ref().code().len()))
             .max()
             .unwrap_or(0);
 
@@ -131,7 +130,7 @@ impl Logger {
             "{}{}",
             pad_left(&name.green().to_string(), self.longest_config_name, ' '),
             pad_right(
-                &format!("[{}]", language.to_string().to_lowercase().bright_blue()),
+                &format!("[{}]", language.to_string().bright_blue()),
                 self.longest_target_name + 2,
                 ' '
             )

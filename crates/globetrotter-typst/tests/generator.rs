@@ -50,7 +50,7 @@ fn missing_translations_follow_strict_mode() -> eyre::Result<()> {
         generate(true),
         Err(globetrotter_typst::Error::MissingKey { .. })
     ));
-    assert!(generate(false)?.contains(r#""greeting": "missing translation greeting for Fr","#));
+    assert!(generate(false)?.contains(r#""greeting": "missing translation greeting for fr","#));
     Ok(())
 }
 

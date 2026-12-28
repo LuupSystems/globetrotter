@@ -1343,6 +1343,7 @@ dependencies = [
  "strum",
  "test-util",
  "thiserror 2.0.21",
+ "tinystr",
  "toml-span",
  "tracing",
 ]

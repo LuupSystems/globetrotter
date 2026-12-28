@@ -26,7 +26,7 @@ It reports each finding under its code:
 - **`undeclared-argument`:** a template uses a placeholder `arguments` does not declare.
 - **`unused-argument`:** a declared argument no language uses.
 - **`identical-languages`:** two languages of one key have the same text, often an untranslated
-  copy.
+  copy. Variants of one language, such as `en-US` and `en-GB`, may have the same text.
 - **`duplicate`:** two keys have the same text.
 - **`llm-drift`:** a language says something different, with the
   [LLM drift review]({{< ref "llm-review.md" >}}) turned on.

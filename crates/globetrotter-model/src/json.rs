@@ -30,7 +30,7 @@ pub enum Version {
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
     /// A required translation key was missing for the requested language.
-    #[error("missing translation of key {key:?} for language {language:?}")]
+    #[error("missing translation of key {key:?} for language `{language}`")]
     MissingKey {
         /// The key that was missing a translation.
         key: Spanned<String>,
@@ -86,7 +86,7 @@ impl crate::Translations {
                             language,
                         });
                     }
-                    None => format!("missing translation {key} for {language:?}"),
+                    None => format!("missing translation {key} for {language}"),
                 };
                 let value = if translation.is_template() {
                     Translation::Template(text)
@@ -132,11 +132,11 @@ mod tests {
         let json = catalog.translations_json(Language::De, None, false)?;
         assert!(matches!(
             json.translations.get("greeting"),
-            Some(Translation::Template(text)) if text == "missing translation greeting for De"
+            Some(Translation::Template(text)) if text == "missing translation greeting for de"
         ));
         assert!(matches!(
             json.translations.get("title"),
-            Some(Translation::Literal(text)) if text == "missing translation title for De"
+            Some(Translation::Literal(text)) if text == "missing translation title for de"
         ));
         Ok(())
     }

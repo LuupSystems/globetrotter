@@ -112,10 +112,8 @@ mod diagnostics {
                 }
                 Self::Serde { source, span } => {
                     let diagnostic = Diagnostic::error()
-                        .with_message(self.to_string())
-                        .with_labels(vec![
-                            Label::primary(file_id, span.clone()).with_message(source.to_string()),
-                        ]);
+                        .with_message(source.to_string())
+                        .with_labels(vec![Label::primary(file_id, span.clone())]);
                     vec![diagnostic]
                 }
                 Self::TOML { source } => {

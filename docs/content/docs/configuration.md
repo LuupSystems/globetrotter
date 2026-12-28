@@ -65,12 +65,17 @@ that are deployed on their own, and one build with several inputs for one applic
 
 ## Languages
 
-`languages` lists the [ISO 639-1](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes)
-codes every key must provide, and the JSON files to write:
+`languages` lists the languages every key must provide, and the JSON files to write:
 
 ```yaml
-languages: [en, de, fr]
+languages: [en, de, pt-BR, zh-Hans]
 ```
+
+A language is its two-letter
+[ISO 639-1](https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes) code. A script, a region or
+both can follow, as in `zh-Hans`, `pt-BR`, `es-419` and `zh-Hant-TW`. Upper and lower case matter, so
+that a language has the same name in every catalog and file. Each language is on its own: a key needs a
+text for `pt` and for `pt-BR` if both are listed.
 
 Each code fills the `{{language}}` placeholder of the JSON output paths. Without `languages`,
 `globetrotter` warns, writes no JSON and leaves the Typst module without translations; `lint` then

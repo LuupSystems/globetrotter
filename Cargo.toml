@@ -84,6 +84,7 @@ itertools = "0"
 convert_case = "0.12.0"
 strum = { version = "0", features = ["derive"] }
 indoc = "2"
+tinystr = "0.8"
 
 # serialization
 serde = { version = "1", features = ["derive"] }

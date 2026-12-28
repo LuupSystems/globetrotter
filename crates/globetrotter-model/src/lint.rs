@@ -17,6 +17,7 @@ use crate::{
     template,
 };
 use codespan_reporting::diagnostic::{Diagnostic, Label};
+use itertools::Itertools;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// A stable identifier for a translation lint.
@@ -313,6 +314,7 @@ impl Translations {
 /// Reports languages within one key that share an identical translation
 /// (after normalizing case and whitespace) — typically a value copied across
 /// languages or an untranslated placeholder.
+/// A text that only variants of one language share, such as `en` and `en-GB`, is expected.
 fn lint_identical_languages(
     translation: &Translation,
     strict: bool,
@@ -331,7 +333,7 @@ fn lint_identical_languages(
     }
 
     for (_normalized, mut languages) in groups {
-        if languages.len() < 2 {
+        if languages.iter().map(Language::primary_code).all_equal() {
             continue;
         }
         languages.sort_unstable();
@@ -1327,21 +1329,26 @@ mod tests {
         let raw = indoc::indoc! {r#"
             [greeting]
             en = "Hello"
+            en-GB = "Hello"
             de = "Hello"
             fr = "Bonjour"
         "#};
         let found = lint(raw, &[], true)?;
-        assert!(
-            found
-                .iter()
-                .any(|(code, _)| code.as_deref() == Some("identical-languages")),
-            "{found:?}"
+        let identical: Vec<_> = found
+            .iter()
+            .filter(|(code, _)| code.as_deref() == Some("identical-languages"))
+            .map(|(_, message)| message.as_str())
+            .collect();
+        assert_eq!(
+            identical,
+            ["`de`, `en`, `en-GB` translations are identical (possibly untranslated)"]
         );
 
-        // Distinct translations are not flagged.
+        // Distinct translations are not flagged, nor are variants of one language.
         let ok = indoc::indoc! {r#"
             [hi]
             en = "Hello"
+            en-GB = "Hello"
             de = "Hallo"
             fr = "Bonjour"
         "#};
