@@ -68,7 +68,8 @@ Exclude generated or vendored files with an ignore rule.
 A syntax error in a source file does not stop the scan, since the bundled grammars do not know all
 valid syntax either. The scan reads on behind the error, but does not check a call that contains
 one outside of a type. When a key is reported as unused, a note names the files with syntax errors,
-where the key may still be used.
+where the key may still be used. A script in a language without a parser, such as
+`<script lang="coffee">`, is not read, and the note names its file too.
 
 ## Find unused keys
 
@@ -189,12 +190,12 @@ Arguments are checked where the call's shape shows them:
 
 - **Typst:** named arguments, as in `t("key", name: value)`. Only the key is checked when the call
   spreads `..arguments`, passes a positional value or has a content body.
-- **JavaScript and TypeScript,** in Vue, Svelte, Astro and HTML too: an object literal after the
-  key, as in `t("key", { name })`, and a call without one passes no arguments. Only the key is
-  checked when the object spreads or computes a property name, or is not a literal.
+- **JavaScript and TypeScript,** in Vue, Svelte, Astro and the scripts of HTML too: an object
+  literal after the key, as in `t("key", { name })`, and a call without one passes no arguments.
+  Only the key is checked when the object spreads or computes a property name, or is not a literal.
 - **Python:** keyword arguments, as in `t("key", name=value)`. Only the key is checked when the call
   passes `*args`, `**kwargs` or another positional value.
-- **Angular pipes and every other language:** only the key is checked.
+- **Angular templates and every other language:** only the key is checked.
 
 Other languages are checked for undefined keys only, since their translation libraries pass
 arguments by position or mix them with options, such as Rails' `default:` and `scope:`. In

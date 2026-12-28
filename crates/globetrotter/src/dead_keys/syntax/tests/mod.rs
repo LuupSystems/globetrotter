@@ -90,6 +90,13 @@ fn syntax_errors_do_not_end_the_scan() {
             "}>{t('app.live')}</p>",
         ),
         ("page.astro", "<p>{", "a b", "}{t('app.live')}</p>"),
+        // A script in a language without a parser
+        (
+            "component.vue",
+            "<template>{{ t('app.live') }}</template>",
+            r#"<script lang="coffee">a = 1</script>"#,
+            "",
+        ),
         ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
         ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
         (
@@ -1265,66 +1272,70 @@ fn inline_templates_of_angular_components_are_templates() {
         @Component({
           selector: "app-cart",
           template: `
-            @if (count < 2) { ä {{ "app.block" | t }} }
+            @if (t("app.block")) { ä {{ "app.pipe" | t }} }
             <p [title]="t('app.bound')">{{ t('app.' + kind) }}</p>
           `,
         })
         export class CartComponent {}
     "#};
-    let escaped = r"@Component({ 'template': '<p>{{ \'app.block\' | t }}{{ t(\'app.bound\') }}</p>' }) class A {}";
+    let calls = [
+        ("app.block", r#""app.block""#),
+        ("app.bound", "'app.bound'"),
+        ("app.pipe", r#""app.pipe""#),
+    ];
+    let escaped = r"@ng.Component({ 'template': '{{ \'app.pipe\' | t }}{{ t(\'app.\' + kind) }}' }) class A {}";
     let vue = format!("<template><p>x</p></template><script lang=\"ts\">{source}</script>");
-    for (name, source, dynamic) in [
-        ("cart.ts", source, 1),
-        ("cart.js", source, 1),
-        ("cart.vue", vue.as_str(), 1),
-        ("cart.ts", escaped, 0),
+    for (name, source, calls, dynamic) in [
+        ("cart.ts", source, &calls[..], "'app.' + kind"),
+        ("cart.js", source, &calls[..], "'app.' + kind"),
+        ("cart.vue", vue.as_str(), &calls[..], "'app.' + kind"),
+        (
+            "cart.ts",
+            escaped,
+            &[("app.pipe", r"\'app.pipe\'")][..],
+            r"\'app.\' + kind",
+        ),
     ] {
         let references = scan(Path::new(name), source, &["t".into()])?;
-        let mut calls: Vec<_> = references
+        let slice = |span: &std::ops::Range<usize>| source.get(span.clone()).unwrap_or_default();
+        let mut found: Vec<_> = references
             .calls
             .iter()
-            .map(|call| (call.key.as_str(), source.get(call.span.clone())))
+            .map(|call| (call.key.as_str(), slice(&call.span)))
             .collect();
-        calls.sort_unstable();
-        let quoted = |key: &str| {
-            let index = source.find(key).unwrap_or_default();
-            let quote = if name == "cart.ts" && dynamic == 0 {
-                2
-            } else {
-                1
-            };
-            source.get(index - quote..index + key.len() + quote)
-        };
-        assert_eq!(
-            calls,
-            ["app.block", "app.bound"].map(|key| (key, quoted(key))),
-            "{source}"
-        );
-        assert_eq!(references.dynamic.len(), dynamic, "{source}");
+        found.sort_unstable();
+        assert_eq!(found, calls, "{source}");
+        let found: Vec<_> = references
+            .dynamic
+            .iter()
+            .map(|usage| slice(&usage.span))
+            .collect();
+        assert_eq!(found, [dynamic], "{source}");
         assert_eq!(references.syntax_error, None, "{source}");
     }
 }
 
-/// Other strings can be anything, so their literals count and their calls are not checked.
+/// Other strings can be anything, so only their string literals count.
 #[test_util::test]
 fn other_inline_templates_are_only_evidence() {
     for source in [
-        r#"defineComponent({ template: `<p :title="$t('app.live')">{{ t("app." + kind) }}</p>` })"#,
+        // Only Vue has code in the first of these, and only Angular in the second.
+        r#"defineComponent({ template: `Items: <li v-for="i in list('app.live')">{{ t("app." + i) }}</li>` })"#,
+        r#"story({ template: '@if (t("app.live")) { <p>{{ t("app." + kind) }}</p> }' })"#,
         "createApp({ template: '{{ $t(\"app.live\") }}' })",
         r#"sendMail({ template: '<p>{{ t("app.live") }}</p><script lang="coffee">x</script>' })"#,
+        r#"sendMail({ template: '<p>{{ t("app.live") }}</p>{{ t( }}' })"#,
         r#"@Component({ providers: [{ template: '<p>{{ t("app.live") }}</p>' }] }) class A {}"#,
         // The inserted value can be a part of a key.
-        r#"@Component({ template: `{{ t("app.live") }}{{ t("app.${section}title") }}` }) class A {}"#,
+        r#"@Component({ template: `{{ t("app.live") }}{{ t("app.${section}title") }}{{ t( }}` }) class A {}"#,
         // A backslash joins the lines of a string.
         "createApp({ template: '<p>{{ $t(\"app.\\\r\nlive\") }}</p>' })",
     ] {
         let references = scan(Path::new("app.ts"), source, &["t".into(), "$t".into()])?;
         assert!(references.literals.contains("app.live"), "{source}");
+        assert!(!references.literals.contains("app.title"), "{source}");
         assert_eq!(references.calls, Vec::new(), "{source}");
         assert!(references.dynamic.is_empty(), "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
     }
-
-    let source = r#"new HtmlWebpackPlugin({ template: "./src/index.html" })"#;
-    let references = scan(Path::new("webpack.config.js"), source, &["t".into()])?;
-    assert_eq!(references.syntax_error, None);
 }

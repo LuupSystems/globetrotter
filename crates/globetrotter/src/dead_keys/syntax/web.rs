@@ -1,7 +1,8 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::literals::{decode_escapes, is_string};
-use super::{Dialect, References, parse_region, text, unwrap_expression, visit};
+use super::literals::{decode_escapes, first_interpolation, is_string};
+use super::{Dialect, References, last_member, parse_region, text, unwrap_expression, visit};
+use std::collections::BTreeSet;
 use std::io;
 use tree_sitter::{Node, Parser};
 
@@ -139,9 +140,8 @@ fn has_attribute(node: Node<'_>, source: &str, name: &str) -> io::Result<bool> {
 /// Reads an inline template, as in `template: "<p>{{ t('title') }}</p>"`.
 ///
 /// That of Angular's `@Component` is read like a template file.
-/// Any other string with this name can be something else than a template of the application, so
-/// only the string literals in it count, which Vue's syntax finds, and not its calls.
-/// The same goes for a string with a `${…}`, which can be a part of a key.
+/// Any other string with this name can be something else than a template of the application,
+/// and a `${…}` can insert a part of a key, so only the string literals of these count.
 pub(super) fn visit_inline_template(
     node: Node<'_>,
     source: &str,
@@ -166,40 +166,38 @@ pub(super) fn visit_inline_template(
         return Ok(());
     }
 
-    let is_angular = is_component_metadata(node.parent(), source)?;
-    // The grammar for Vue reads text only inside of an element.
-    let (dialect, prefix, suffix) = if is_angular {
-        (Dialect::Html, "", "")
-    } else {
-        (Dialect::Vue, "<template>", "</template>")
-    };
-    let mut template = EmbeddedSource {
-        text: String::new(),
-        offsets: Vec::new(),
-    };
-    template.push(prefix, value.start_byte());
-    let mut is_complete = true;
+    let mut template = EmbeddedSource::default();
     let mut cursor = value.walk();
     for part in value.named_children(&mut cursor) {
         let raw = text(part, source)?;
-        match part.kind() {
-            "string_fragment" => {
-                template.text.push_str(raw);
-                template.offsets.extend(part.byte_range());
-            }
-            "escape_sequence" => template.push(&decode_escapes(raw), part.start_byte()),
-            _ => is_complete = false,
+        if part.kind() == "escape_sequence" {
+            template.push(&decode_escapes(raw), part.start_byte());
+        } else {
+            // A `${…}` stays as it is written, so the text around it forms no key together.
+            template.text.push_str(raw);
+            template.offsets.extend(part.byte_range());
         }
     }
-    template.push(suffix, value.end_byte());
     template.offsets.push(value.end_byte());
 
-    let functions = if is_angular && is_complete {
-        functions
-    } else {
-        &[]
-    };
-    merge_expression(&template, dialect, functions, references)
+    if first_interpolation(value).is_none() && is_component_metadata(node.parent(), source)? {
+        return merge_expression(&template, Dialect::Html, functions, references);
+    }
+    references.literals.extend(literals_in(&template.text)?);
+    Ok(())
+}
+
+/// Returns the string literals in a string that may be a template of any kind, or none.
+///
+/// What else the parsers find or cannot read there says nothing about the application, so
+/// only the literals leave this function.
+fn literals_in(template: &str) -> io::Result<BTreeSet<String>> {
+    let mut found = References::default();
+    // Each syntax has code where the other has text, such as the condition of Angular's `@if`.
+    for dialect in [Dialect::Html, Dialect::Vue] {
+        parse_region(template, dialect, None, &[], &mut found)?;
+    }
+    Ok(found.literals)
 }
 
 /// Returns whether an object is the argument of Angular's `@Component`.
@@ -213,7 +211,7 @@ fn is_component_metadata(object: Option<Node<'_>>, source: &str) -> io::Result<b
         });
     let function = call.and_then(|call| call.child_by_field_name("function"));
     function.map_or(Ok(false), |function| {
-        Ok(text(function, source)? == "Component")
+        Ok(last_member(text(function, source)?) == "Component")
     })
 }
 
@@ -221,6 +219,7 @@ fn is_component_metadata(object: Option<Node<'_>>, source: &str) -> io::Result<b
 ///
 /// Decoding and parser delimiters change lengths, so a constant offset cannot preserve
 /// diagnostic spans.
+#[derive(Default)]
 struct EmbeddedSource {
     text: String,
     offsets: Vec<usize>,
@@ -228,10 +227,7 @@ struct EmbeddedSource {
 
 impl EmbeddedSource {
     fn new(raw: &str, base: usize, prefix: &str, suffix: &str, decode_entities: bool) -> Self {
-        let mut result = Self {
-            text: String::new(),
-            offsets: Vec::new(),
-        };
+        let mut result = Self::default();
         result.push(prefix, base);
         let mut remaining = raw;
         while !remaining.is_empty() {
