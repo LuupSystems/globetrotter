@@ -30,7 +30,15 @@ developers do, so it needs no second list of the expected keys.
 
 ## GitHub Actions
 
-This job installs `globetrotter` from crates.io, which compiles it:
+Pin the version in a [mise](https://mise.jdx.dev/) config, so that developers and CI generate the same
+files. Update the pin and the generated files together:
+
+```toml {title="mise.toml"}
+[tools]
+"github:LuupSystems/globetrotter" = "0.1.0"
+```
+
+This job installs the released binary with it:
 
 ```yaml {title=".github/workflows/translations.yaml"}
 name: translations
@@ -45,9 +53,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
       - name: Install globetrotter
-        run: cargo install --locked globetrotter-cli
+        uses: jdx/mise-action@v5
+        with:
+          install_args: github:LuupSystems/globetrotter
       - name: Check formatting
         run: globetrotter format --check
       - name: Lint translations
@@ -58,12 +67,8 @@ jobs:
           git diff --exit-code -- generated/
 ```
 
-Pin the version when the generated files must not change with a new release of `globetrotter`, and
-update the pin and the generated files together:
-
-```sh
-cargo install --locked globetrotter-cli --version 0.1.0
-```
+`cargo install --locked globetrotter-cli` works too, but it compiles the parsers of all languages,
+which can take longer than the 10 minutes of this job.
 
 ## Generate instead of commit
 
