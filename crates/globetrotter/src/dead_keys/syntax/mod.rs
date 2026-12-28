@@ -3,7 +3,7 @@
 use super::GeneratedName;
 use super::source::{CallReference, Dialect, DynamicReference, References};
 use literals::{constructs_string, first_interpolation, literal, literal_prefix};
-use web::{visit_angular_text, visit_template};
+use web::{visit_angular_text, visit_inline_template, visit_template};
 
 mod angular;
 mod calls;
@@ -54,13 +54,6 @@ impl Dialect {
 pub(super) fn scan(path: &Path, content: &str, functions: &[String]) -> io::Result<References> {
     let mut references = References::default();
     if let Some(dialect) = Dialect::for_path(path) {
-        let html;
-        let content = if dialect == Dialect::Html {
-            html = visit_angular_text(content, functions, &mut references)?;
-            &html
-        } else {
-            content
-        };
         parse_region(content, dialect, None, functions, &mut references)?;
     }
     Ok(references)
@@ -77,6 +70,13 @@ fn parse_region(
     functions: &[String],
     references: &mut References,
 ) -> io::Result<()> {
+    let html;
+    let source = if dialect == Dialect::Html {
+        html = visit_angular_text(source, functions, references)?;
+        &html
+    } else {
+        source
+    };
     let mut parser = Parser::new();
     parser
         .set_language(&dialect.language())
@@ -229,6 +229,8 @@ fn visit(
         cpp::visit_macro(text(node, source)?, references);
         return Ok(());
     }
+
+    visit_inline_template(node, source, dialect, functions, references)?;
 
     // With a syntax error in it, a call may have another key or other arguments than it seems to.
     let is_intact = is_intact(node, source, dialect);

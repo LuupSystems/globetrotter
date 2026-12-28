@@ -90,6 +90,13 @@ fn syntax_errors_do_not_end_the_scan() {
             "}>{t('app.live')}</p>",
         ),
         ("page.astro", "<p>{", "a b", "}{t('app.live')}</p>"),
+        // A script in a language without a parser
+        (
+            "component.vue",
+            "",
+            r#"<script lang="coffee">a = 1</script>"#,
+            "<template>{{ t('app.live') }}</template>",
+        ),
         ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
         ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
         (
@@ -1255,4 +1262,80 @@ fn unrelated_templates_in_objects_and_calls_are_not_dynamic_usages() {
     let references = scan(Path::new("app.vitest.tsx"), source, &["t".into()])?;
     assert!(references.dynamic.is_empty());
     assert_eq!(references.calls, Vec::new());
+}
+
+/// The template of an Angular component is read like a file, and its findings point into the
+/// script.
+#[test_util::test]
+fn inline_templates_of_angular_components_are_templates() {
+    let source = indoc::indoc! {r#"
+        @Component({
+          selector: "app-cart",
+          template: `
+            @if (t("app.block")) { ä {{ "app.pipe" | t }} }
+            <p [title]="t('app.bound')">{{ t('app.' + kind) }}</p>
+          `,
+        })
+        export class CartComponent {}
+    "#};
+    let calls = [
+        ("app.block", r#""app.block""#),
+        ("app.bound", "'app.bound'"),
+        ("app.pipe", r#""app.pipe""#),
+    ];
+    let escaped = r"@ng.Component({ 'template': '{{ \'app.pipe\' | t }}{{ t(\'app.\' + kind) }}' }) class A {}";
+    let vue = format!("<template><p>x</p></template><script lang=\"ts\">{source}</script>");
+    for (name, source, calls, dynamic) in [
+        ("cart.ts", source, &calls[..], "'app.' + kind"),
+        ("cart.js", source, &calls[..], "'app.' + kind"),
+        ("cart.vue", vue.as_str(), &calls[..], "'app.' + kind"),
+        (
+            "cart.ts",
+            escaped,
+            &[("app.pipe", r"\'app.pipe\'")][..],
+            r"\'app.\' + kind",
+        ),
+    ] {
+        let references = scan(Path::new(name), source, &["t".into()])?;
+        let slice = |span: &std::ops::Range<usize>| source.get(span.clone()).unwrap_or_default();
+        let mut found: Vec<_> = references
+            .calls
+            .iter()
+            .map(|call| (call.key.as_str(), slice(&call.span)))
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, calls, "{source}");
+        let found: Vec<_> = references
+            .dynamic
+            .iter()
+            .map(|usage| slice(&usage.span))
+            .collect();
+        assert_eq!(found, [dynamic], "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
+}
+
+/// Other strings can be anything, so only their string literals count.
+#[test_util::test]
+fn other_inline_templates_are_only_evidence() {
+    for source in [
+        // Only Vue has code in the first of these, and only Angular in the second.
+        r#"defineComponent({ template: `Items: <li v-for="i in list('app.live')">{{ t("app." + i) }}</li>` })"#,
+        r#"story({ template: '@if (t("app.live")) { <p>{{ t("app." + kind) }}</p> }' })"#,
+        "createApp({ template: '{{ $t(\"app.live\") }}' })",
+        r#"sendMail({ template: '<p>{{ t("app.live") }}</p><script lang="coffee">x</script>' })"#,
+        r#"sendMail({ template: '<p>{{ t("app.live") }}</p>{{ t( }}' })"#,
+        r#"@Component({ providers: [{ template: '<p>{{ t("app.live") }}</p>' }] }) class A {}"#,
+        // The inserted value can be a part of a key.
+        r#"@Component({ template: `{{ t("app.live") }}{{ t("app.${section}title") }}{{ t( }}` }) class A {}"#,
+        // A backslash joins the lines of a string.
+        "createApp({ template: '<p>{{ $t(\"app.\\\r\nlive\") }}</p>' })",
+    ] {
+        let references = scan(Path::new("app.ts"), source, &["t".into(), "$t".into()])?;
+        assert!(references.literals.contains("app.live"), "{source}");
+        assert!(!references.literals.contains("app.title"), "{source}");
+        assert_eq!(references.calls, Vec::new(), "{source}");
+        assert!(references.dynamic.is_empty(), "{source}");
+        assert_eq!(references.syntax_error, None, "{source}");
+    }
 }

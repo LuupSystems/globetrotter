@@ -1,6 +1,8 @@
 //! Embedded scripts and template expressions retain their original source locations.
 
-use super::{Dialect, References, parse_region, text, visit};
+use super::literals::{decode_escapes, first_interpolation, is_string};
+use super::{Dialect, References, last_member, parse_region, text, unwrap_expression, visit};
+use std::collections::BTreeSet;
 use std::io;
 use tree_sitter::{Node, Parser};
 
@@ -59,7 +61,7 @@ pub(super) fn visit_template(
             references,
         );
     }
-    let injected = injected_dialect(node, source, dialect)?;
+    let injected = injected_dialect(node, source, dialect, references)?;
     if let Some(injected) = injected {
         if node.kind() == "attribute_value" {
             return parse_attribute(node, source, injected, functions, references);
@@ -92,7 +94,12 @@ pub(super) fn visit_template(
     Ok(())
 }
 
-fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Result<Option<Dialect>> {
+fn injected_dialect(
+    node: Node<'_>,
+    source: &str,
+    dialect: Dialect,
+    references: &mut References,
+) -> io::Result<Option<Dialect>> {
     Ok(match node.kind() {
         "frontmatter_js_block" => Some(Dialect::Typescript),
         "raw_text"
@@ -100,7 +107,7 @@ fn injected_dialect(node: Node<'_>, source: &str, dialect: Dialect) -> io::Resul
                 .parent()
                 .is_some_and(|parent| parent.kind() == "script_element") =>
         {
-            script_dialect(node.parent(), source, dialect)?
+            script_dialect(node.parent(), source, dialect, references)?
         }
         "raw_text"
             if node
@@ -130,21 +137,97 @@ fn has_attribute(node: Node<'_>, source: &str, name: &str) -> io::Result<bool> {
         .any(|(key, _)| *key == name))
 }
 
-/// Maps decoded template expression offsets back to the original HTML source.
+/// Reads an inline template, as in `template: "<p>{{ t('title') }}</p>"`.
 ///
-/// Entity decoding and parser delimiters change lengths, so a constant offset
-/// cannot preserve diagnostic spans inside attributes.
-struct AttributeSource {
+/// That of Angular's `@Component` is read like a template file.
+/// Any other string with this name can be something else than a template of the application,
+/// and a `${…}` can insert a part of a key, so only the string literals of these count.
+pub(super) fn visit_inline_template(
+    node: Node<'_>,
+    source: &str,
+    dialect: Dialect,
+    functions: &[String],
+    references: &mut References,
+) -> io::Result<()> {
+    let is_script = matches!(
+        dialect,
+        Dialect::Javascript | Dialect::Typescript | Dialect::Tsx
+    );
+    if !is_script || node.kind() != "pair" {
+        return Ok(());
+    }
+    let (Some(key), Some(value)) = (
+        node.child_by_field_name("key"),
+        node.child_by_field_name("value").map(unwrap_expression),
+    ) else {
+        return Ok(());
+    };
+    if text(key, source)?.trim_matches(['"', '\'']) != "template" || !is_string(value) {
+        return Ok(());
+    }
+
+    let mut template = EmbeddedSource::default();
+    let mut cursor = value.walk();
+    for part in value.named_children(&mut cursor) {
+        let raw = text(part, source)?;
+        if part.kind() == "escape_sequence" {
+            template.push(&decode_escapes(raw), part.start_byte());
+        } else {
+            // A `${…}` stays as it is written, so the text around it forms no key together.
+            template.text.push_str(raw);
+            template.offsets.extend(part.byte_range());
+        }
+    }
+    template.offsets.push(value.end_byte());
+
+    if first_interpolation(value).is_none() && is_component_metadata(node.parent(), source)? {
+        return merge_expression(&template, Dialect::Html, functions, references);
+    }
+    references.literals.extend(literals_in(&template.text)?);
+    Ok(())
+}
+
+/// Returns the string literals in a string that may be a template of any kind, or none.
+///
+/// What else the parsers find or cannot read there says nothing about the application, so
+/// only the literals leave this function.
+fn literals_in(template: &str) -> io::Result<BTreeSet<String>> {
+    let mut found = References::default();
+    // Each syntax has code where the other has text, such as the condition of Angular's `@if`.
+    for dialect in [Dialect::Html, Dialect::Vue] {
+        parse_region(template, dialect, None, &[], &mut found)?;
+    }
+    Ok(found.literals)
+}
+
+/// Returns whether an object is the argument of Angular's `@Component`.
+fn is_component_metadata(object: Option<Node<'_>>, source: &str) -> io::Result<bool> {
+    let call = object
+        .and_then(|object| object.parent())
+        .and_then(|arguments| arguments.parent())
+        .filter(|call| {
+            call.parent()
+                .is_some_and(|parent| parent.kind() == "decorator")
+        });
+    let function = call.and_then(|call| call.child_by_field_name("function"));
+    function.map_or(Ok(false), |function| {
+        Ok(last_member(text(function, source)?) == "Component")
+    })
+}
+
+/// Maps offsets in code that is embedded in a file back to that file.
+///
+/// Decoding and parser delimiters change lengths, so a constant offset cannot preserve
+/// diagnostic spans.
+#[derive(Default)]
+struct EmbeddedSource {
     text: String,
     offsets: Vec<usize>,
 }
 
-impl AttributeSource {
+impl EmbeddedSource {
     fn new(raw: &str, base: usize, prefix: &str, suffix: &str, decode_entities: bool) -> Self {
-        let mut result = Self {
-            text: String::new(),
-            offsets: Vec::new(),
-        };
+        let mut result = Self::default();
         result.push(prefix, base);
         let mut remaining = raw;
         while !remaining.is_empty() {
@@ -231,7 +314,7 @@ fn parse_attribute(
         (prefix.as_str(), suffix)
     };
     let mut attribute =
-        AttributeSource::new(text(node, source)?, node.start_byte(), prefix, suffix, true);
+        EmbeddedSource::new(text(node, source)?, node.start_byte(), prefix, suffix, true);
     if dialect == Dialect::Typescript
         && ancestor_attribute_name(node, source)?.is_some_and(|name| name == "v-for")
     {
@@ -284,7 +367,7 @@ pub(super) fn parse_expression(
     let spread = raw.trim_start().starts_with("...");
     let (prefix, suffix) = if spread { ("({", "})") } else { ("(", ")") };
     merge_expression(
-        &AttributeSource::new(raw, base, prefix, suffix, false),
+        &EmbeddedSource::new(raw, base, prefix, suffix, false),
         dialect,
         functions,
         references,
@@ -307,7 +390,7 @@ fn only_comments(raw: &str, dialect: Dialect) -> io::Result<bool> {
 }
 
 fn merge_expression(
-    attribute: &AttributeSource,
+    attribute: &EmbeddedSource,
     dialect: Dialect,
     functions: &[String],
     references: &mut References,
@@ -387,7 +470,7 @@ fn parse_svelte_expression(
     parse_expression(raw, base, Dialect::Typescript, functions, references)
 }
 
-fn svelte_binding(raw: &str, base: usize) -> io::Result<Option<Vec<AttributeSource>>> {
+fn svelte_binding(raw: &str, base: usize) -> io::Result<Option<Vec<EmbeddedSource>>> {
     if let Some(binding) = svelte_candidate(raw, base, "(", ") => 0")? {
         return Ok(Some(vec![binding]));
     }
@@ -409,8 +492,8 @@ fn svelte_candidate(
     base: usize,
     prefix: &str,
     suffix: &str,
-) -> io::Result<Option<AttributeSource>> {
-    let candidate = AttributeSource::new(raw, base, prefix, suffix, false);
+) -> io::Result<Option<EmbeddedSource>> {
+    let candidate = EmbeddedSource::new(raw, base, prefix, suffix, false);
     let mut parser = Parser::new();
     parser
         .set_language(&Dialect::Typescript.language())
@@ -422,7 +505,7 @@ fn svelte_candidate(
 }
 
 fn merge_svelte_parts(
-    parts: Vec<AttributeSource>,
+    parts: Vec<EmbeddedSource>,
     functions: &[String],
     references: &mut References,
 ) -> io::Result<()> {
@@ -469,6 +552,7 @@ fn script_dialect(
     node: Option<Node<'_>>,
     source: &str,
     outer: Dialect,
+    references: &mut References,
 ) -> io::Result<Option<Dialect>> {
     let Some(node) = node else { return Ok(None) };
     let attributes = attributes(node, source)?;
@@ -498,9 +582,10 @@ fn script_dialect(
         } else {
             Dialect::Javascript
         })),
-        Some(lang) => Err(io::Error::other(format!(
-            "unsupported script language `{lang}` in usage source"
-        ))),
+        Some(_) => {
+            references.add_syntax_error(Some(node.start_byte()));
+            Ok(None)
+        }
     }
 }
 
@@ -530,7 +615,7 @@ pub(super) fn visit_angular_text(
             } = expression;
             end = start + text.len();
             merge_expression(
-                &AttributeSource::new(text, offset + start, prefix, suffix, true),
+                &EmbeddedSource::new(text, offset + start, prefix, suffix, true),
                 Dialect::AngularExpression,
                 functions,
                 references,

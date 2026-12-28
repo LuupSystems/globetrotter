@@ -4,7 +4,7 @@ use super::{Dialect, text, unwrap_expression};
 use std::io;
 use tree_sitter::Node;
 
-fn is_string(node: Node<'_>) -> bool {
+pub(super) fn is_string(node: Node<'_>) -> bool {
     matches!(
         node.kind(),
         "string"
@@ -214,6 +214,9 @@ pub(super) fn decode_escapes(body: &str) -> String {
             Some('r') => decoded.push('\r'),
             Some('t') => decoded.push('\t'),
             Some('\n') => {}
+            Some('\r') => {
+                chars.next_if_eq(&'\n');
+            }
             Some(escape @ ('u' | 'x' | 'U')) => {
                 let braced = chars.next_if_eq(&'{').is_some();
                 let digits: String = if braced {
