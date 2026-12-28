@@ -582,7 +582,6 @@ fn script_dialect(
         } else {
             Dialect::Javascript
         })),
-        // No parser knows the language, so the script is a part of the file that is not read.
         Some(_) => {
             references.add_syntax_error(Some(node.start_byte()));
             Ok(None)

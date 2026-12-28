@@ -93,9 +93,9 @@ fn syntax_errors_do_not_end_the_scan() {
         // A script in a language without a parser
         (
             "component.vue",
-            "<template>{{ t('app.live') }}</template>",
-            r#"<script lang="coffee">a = 1</script>"#,
             "",
+            r#"<script lang="coffee">a = 1</script>"#,
+            "<template>{{ t('app.live') }}</template>",
         ),
         ("app.html", "<p>", "{{ a + }}", " {{ t('app.live') }}</p>"),
         ("app.html", "<p>{{ t('app.live') }} ", "{{", "</p>"),
