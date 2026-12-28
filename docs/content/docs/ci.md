@@ -22,15 +22,28 @@ When the generated files are committed, run all three and fail on a difference:
 globetrotter format --check
 globetrotter lint
 globetrotter
-git diff --exit-code -- generated/
+git add --intent-to-add generated/
+git diff --exit-code HEAD -- generated/
 ```
 
-Replace `generated/` with the output paths of your config. The check runs the same config as
+Replace `generated/` with the output paths of your config. `git add --intent-to-add` makes a generated
+file that nobody committed count as a difference too. The check runs the same config as
 developers do, so it needs no second list of the expected keys.
 
 ## GitHub Actions
 
-This job installs `globetrotter` from crates.io, which compiles it:
+Pin the version in a [mise](https://mise.jdx.dev/) config, so that developers and CI generate the same
+files. Update the pin and the generated files together:
+
+```toml {title="mise.toml"}
+[tools]
+"github:LuupSystems/globetrotter" = "0.1.0"
+```
+
+If the project has a `mise.lock`, run `mise lock --platform linux-x64` and commit that file too, since
+the job installs only what is locked for its platform.
+
+This job installs the released binary:
 
 ```yaml {title=".github/workflows/translations.yaml"}
 name: translations
@@ -45,9 +58,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
       - name: Install globetrotter
-        run: cargo install --locked globetrotter-cli
+        uses: jdx/mise-action@v5
+        with:
+          install_args: github:LuupSystems/globetrotter
       - name: Check formatting
         run: globetrotter format --check
       - name: Lint translations
@@ -55,14 +69,8 @@ jobs:
       - name: Verify generated files
         run: |
           globetrotter
-          git diff --exit-code -- generated/
-```
-
-Pin the version when the generated files must not change with a new release of `globetrotter`, and
-update the pin and the generated files together:
-
-```sh
-cargo install --locked globetrotter-cli --version 0.1.0
+          git add --intent-to-add generated/
+          git diff --exit-code HEAD -- generated/
 ```
 
 ## Generate instead of commit
