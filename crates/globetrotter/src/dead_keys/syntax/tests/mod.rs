@@ -807,6 +807,10 @@ fn attributes_of_components_are_literals() {
             "app.vue",
             r#"<template><component :is="button" label="app.live" /></template>"#,
         ),
+        (
+            "app.vue",
+            r#"<template><ui.Button label-key="app&#46;live" /></template>"#,
+        ),
         ("app.svelte", r#"<Button labelKey="app.live" />"#),
         ("app.svelte", r"<ui.Button labelKey=app.live>x</ui.Button>"),
         ("app.astro", r#"<Button labelKey="app.live" />"#),
@@ -829,6 +833,7 @@ fn attributes_of_components_are_literals() {
             r#"<template><Button :label="app.text" /></template>"#,
         ),
         ("app.svelte", r#"<h1 title="app.text">x</h1>"#),
+        ("app.svelte", r#"<linearGradient id="app.text" />"#),
         ("app.astro", r#"<h1 title="app.text">x</h1>"#),
         ("app.html", r#"<h1 title="app.text">x</h1>"#),
         (
