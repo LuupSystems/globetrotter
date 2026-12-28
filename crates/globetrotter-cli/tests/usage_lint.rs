@@ -759,7 +759,7 @@ fn unread_files_are_named_with_the_unused_key() {
     write(dir, "src/shared/catalog.toml", catalog)?;
     write(dir, "src/shared/build.gradle.kts", r#"t("cart.script")"#)?;
     std::fs::write(dir.join("src/shared/image.png"), b"cart.unused \xff")?;
-    let page = r#"A title and some text: {t("cart.submit")}, {t("title")}"#;
+    let page = r#"A title and "text's end": {t("cart.submit")}, {t("title")}"#;
     write(dir, "src/web/page.mdx", page)?;
     let page = "<?php t('cart.unused') ?> {{ __('cart.submit') }}";
     write(dir, "src/docs/page.blade.php", page)?;

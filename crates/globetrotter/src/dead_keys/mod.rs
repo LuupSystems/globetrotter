@@ -378,7 +378,9 @@ fn find_in_unread_files(unused: Vec<DefinedKey>, files: &[PathBuf]) -> Vec<Unuse
         let Ok(content) = std::fs::read_to_string(path) else {
             continue;
         };
-        let quoted = content.split(['"', '\'', '`']);
+        // Other quotes between two of a kind belong to the text, as in `"user's"`.
+        let quoted = ['"', '\'', '`'].into_iter();
+        let quoted = quoted.flat_map(|quote| content.split(quote));
         let words = content.split(|c| !is_key_char(c));
         for text in quoted.chain(words.filter(|word| word.contains('.'))) {
             if let Some(files) = found.get_mut(text) {
