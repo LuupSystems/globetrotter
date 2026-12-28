@@ -65,10 +65,6 @@ impl Dialect {
     }
 
     pub(super) fn for_path(path: &Path) -> Option<Self> {
-        // The expressions of a Blade template are text to PHP.
-        if path.to_string_lossy().ends_with(".blade.php") {
-            return None;
-        }
         Some(
             match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
                 "ts" | "mts" | "cts" => Self::Typescript,

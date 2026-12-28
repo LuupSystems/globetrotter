@@ -723,7 +723,7 @@ fn sources_are_read_past_syntax_errors() {
     assert!(note.contains("and 1 more"), "{stderr}");
 }
 
-/// An unused key names the files that contain it, but that no parser reads.
+/// An unused key names the files with the key in their text that no parser reads as code.
 #[test_util::test]
 fn unread_files_are_named_with_the_unused_key() {
     let temp = tempfile::tempdir()?;
@@ -736,42 +736,50 @@ fn unread_files_are_named_with_the_unused_key() {
             configs:
               web:
                 languages: [en]
-                inputs: [src/catalog.toml]
-                usages: {roots: [src/web]}
+                inputs: [src/shared/catalog.toml]
+                usages: {roots: [src/web, src/shared]}
               docs:
                 languages: [en]
-                inputs: [src/catalog.toml]
-                usages: {roots: [src]}
+                inputs: [src/shared/catalog.toml]
+                usages: {roots: [src/docs, src/shared]}
         "},
     )?;
     let catalog = indoc::indoc! {r#"
+        [cart.script]
+        en = "Script"
         [cart.submit]
         en = "Submit"
         [cart.unused]
         en = "Unused"
+        [text]
+        en = "Text"
         [title]
         en = "Title"
     "#};
-    write(dir, "src/catalog.toml", catalog)?;
-    write(
-        dir,
-        "src/web/page.mdx",
-        r#"<h1 title="title">{t("cart.submit")}</h1>"#,
-    )?;
-    write(dir, "src/build.gradle.kts", r#"t("cart.other")"#)?;
-    write(dir, "src/docs/page.blade.php", "{{ __('cart.submit') }}")?;
-    std::fs::write(dir.join("src/image.png"), b"cart.unused \xff")?;
+    write(dir, "src/shared/catalog.toml", catalog)?;
+    write(dir, "src/shared/build.gradle.kts", r#"t("cart.script")"#)?;
+    std::fs::write(dir.join("src/shared/image.png"), b"cart.unused \xff")?;
+    let page = r#"A title and some text: {t("cart.submit")}, {t("title")}"#;
+    write(dir, "src/web/page.mdx", page)?;
+    let page = "<?php t('cart.unused') ?> {{ __('cart.submit') }}";
+    write(dir, "src/docs/page.blade.php", page)?;
+    write(dir, "src/docs/page.erb", r#"<%= t("title") %>"#)?;
 
     let output = lint(dir, &dir.join("globetrotter.yaml"), &[])?;
     let stderr = String::from_utf8(output.stderr)?.replace('\\', "/");
     let findings: Vec<_> = stderr.split("warning[unused-key]").skip(1).collect();
-    let [submit, unused, title] = findings.as_slice() else {
-        color_eyre::eyre::bail!("expected three unused keys: {stderr}");
+    let [submit, unused, text, title] = findings.as_slice() else {
+        color_eyre::eyre::bail!("expected four unused keys: {stderr}");
     };
-    // The two configs have other roots, and the finding is about both.
-    assert!(submit.contains("web/page.mdx"), "{stderr}");
-    assert!(submit.contains("docs/page.blade.php"), "{stderr}");
-    assert!(!submit.contains("catalog.toml\n"), "{stderr}");
+    // The finding is about both configs, and each has only one of the files.
+    assert!(title.contains("web/page.mdx"), "{stderr}");
+    assert!(title.contains("docs/page.erb"), "{stderr}");
+    // A word without a dot has to be in quotes.
+    assert!(!text.contains("not read"), "{stderr}");
+    // The PHP code in a Blade template is read, but not its expressions.
+    assert!(unused.contains("configs: web ("), "{stderr}");
     assert!(!unused.contains("not read"), "{stderr}");
-    assert!(!title.contains("not read"), "{stderr}");
+    assert!(submit.contains("web/page.mdx"), "{stderr}");
+    #[cfg(feature = "tree-sitter")]
+    assert!(submit.contains("docs/page.blade.php"), "{stderr}");
 }

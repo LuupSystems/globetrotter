@@ -75,9 +75,9 @@ pub(crate) struct UsageScan {
 
 /// A key without a use in the files that the scan reads.
 pub(crate) struct UnusedKey {
-    key: DefinedKey,
-    /// The files that contain the key, but that the scan does not read.
-    unread_files: BTreeSet<PathBuf>,
+    pub key: DefinedKey,
+    /// The files with the key in their text, but that no parser reads as code.
+    pub unread_files: BTreeSet<PathBuf>,
 }
 
 /// Where a parser could not read a source file, so that references may be missing.
@@ -131,17 +131,22 @@ pub fn find_unused_keys(
         ..UsageConfig::default()
     };
     let result = scan_config(keys, &usages, excluded)?;
-    let unused = result.unused.iter();
-    let mut diagnostics: Vec<_> = unused.map(|key| unused_diagnostic(key, strict)).collect();
+    let unused = result.unused.iter().map(|unused| {
+        let mut diagnostic = unused_diagnostic(&unused.key, strict);
+        diagnostic
+            .notes
+            .extend(unread_files_note(&unused.unread_files));
+        diagnostic
+    });
+    let mut diagnostics: Vec<_> = unused.collect();
     if !diagnostics.is_empty() {
         diagnostics.extend(syntax_error_note(&result.syntax_errors));
     }
     Ok(diagnostics)
 }
 
-pub(crate) fn unused_diagnostic(unused: &UnusedKey, strict: bool) -> Diagnostic<FileId> {
-    let UnusedKey { key, unread_files } = unused;
-    let diagnostic = Diagnostic::warning_or_error(strict)
+pub(crate) fn unused_diagnostic(key: &DefinedKey, strict: bool) -> Diagnostic<FileId> {
+    Diagnostic::warning_or_error(strict)
         .with_code(LintCode::UnusedKey)
         .with_message(format!(
             "translation key `{}` is potentially unused",
@@ -150,14 +155,14 @@ pub(crate) fn unused_diagnostic(unused: &UnusedKey, strict: bool) -> Diagnostic<
         .with_labels(vec![
             Label::primary(key.file_id, key.span.clone())
                 .with_message("defined here but not referenced in this config's source roots"),
-        ]);
-    if unread_files.is_empty() {
-        return diagnostic;
-    }
-    let files = first_lines(unread_files.iter().map(|path| path.display())).join("\n");
-    diagnostic.with_notes(vec![format!(
-        "the key is in the text of files that are not read:\n{files}"
-    )])
+        ])
+}
+
+/// Names the files that may use a key although it is reported as unused.
+pub(crate) fn unread_files_note(files: &BTreeSet<PathBuf>) -> Option<String> {
+    let files = first_lines(files.iter().map(|path| path.display())).join("\n");
+    (!files.is_empty())
+        .then(|| format!("the key is in the text of files that are not read as code:\n{files}"))
 }
 
 /// Lists the first few of `items`, and how many there are besides.
@@ -269,12 +274,19 @@ pub(crate) fn scan_config(
         if !entry.file_type().is_some_and(|kind| kind.is_file()) {
             continue;
         }
-        let path = entry.path().canonicalize()?;
+        let is_source = is_source_file(entry.path());
+        let path = match entry.path().canonicalize() {
+            Err(_) if !is_source => continue,
+            path => path?,
+        };
         if excluded.contains(&path) || !scanned.insert(path.clone()) {
             continue;
         }
-        if !is_source_file(entry.path()) {
-            unread.push(path);
+        // The expressions of a Blade template are text to the parser for PHP.
+        if !is_source || path.to_string_lossy().ends_with(".blade.php") {
+            unread.push(path.clone());
+        }
+        if !is_source {
             continue;
         }
         let SourceText { content, undecoded } = SourceText::read(&path)?;
@@ -348,27 +360,28 @@ pub(crate) fn scan_config(
     })
 }
 
-/// Finds the unused keys in the text of files that the scan has no parser for.
+/// Finds the unused keys in the text of files that no parser reads as code.
 ///
-/// Keys without a dot are left out, since any text can contain such a word.
+/// A key counts if it is in quotes, or on its own if it has a dot.
+/// Any text can contain a word such as `title`.
 fn find_in_unread_files(unused: Vec<DefinedKey>, files: &[PathBuf]) -> Vec<UnusedKey> {
     let names = unused.iter().map(|key| key.key.clone());
-    let mut found: BTreeMap<String, BTreeSet<PathBuf>> = names
-        .filter(|name| name.contains('.'))
-        .map(|name| (name, BTreeSet::new()))
-        .collect();
+    let mut found: BTreeMap<String, BTreeSet<PathBuf>> =
+        names.map(|name| (name, BTreeSet::new())).collect();
     // Without a key to look for, no file has to be read.
     let files = if found.is_empty() { &[] } else { files };
     for path in files {
         if !std::fs::metadata(path).is_ok_and(|metadata| metadata.len() <= MAX_FILE_BYTES) {
             continue;
         }
-        // Images and other files without text are no UTF-8.
+        // Images and most other files without text are no UTF-8.
         let Ok(content) = std::fs::read_to_string(path) else {
             continue;
         };
-        for word in content.split(|c| !is_key_char(c)) {
-            if let Some(files) = found.get_mut(word) {
+        let quoted = content.split(['"', '\'', '`']);
+        let words = content.split(|c| !is_key_char(c));
+        for text in quoted.chain(words.filter(|word| word.contains('.'))) {
+            if let Some(files) = found.get_mut(text) {
                 files.insert(path.clone());
             }
         }

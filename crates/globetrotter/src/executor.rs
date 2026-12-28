@@ -959,8 +959,9 @@ impl Executor {
             }
             for key in scan.unused {
                 usage_diagnostics.insert(
-                    crate::dead_keys::unused_diagnostic(&key, self.lint_strict()),
+                    crate::dead_keys::unused_diagnostic(&key.key, self.lint_strict()),
                     &owner,
+                    key.unread_files,
                 );
             }
             call_checks.add(
@@ -993,7 +994,7 @@ impl Executor {
                             } else {
                                 "review this dynamic usage; a specific literal prefix keeps matching keys alive"
                             })]);
-                        usage_diagnostics.insert(diagnostic, &owner);
+                        usage_diagnostics.insert(diagnostic, &owner, BTreeSet::new());
                     }
                 }
             }
@@ -1027,7 +1028,7 @@ impl Executor {
                     .with_message(finding.message)
                     .with_labels(labels);
                 for owner in &finding.owners {
-                    usage_diagnostics.insert(diagnostic.clone(), owner);
+                    usage_diagnostics.insert(diagnostic.clone(), owner, BTreeSet::new());
                 }
             }
         }
@@ -1174,13 +1175,17 @@ struct UsageDiagnosticIdentity {
 struct OwnedUsageDiagnostic {
     diagnostic: Diagnostic<FileId>,
     owners: BTreeSet<String>,
-    /// The notes for all owners, since each has its own source roots.
-    notes: BTreeSet<String>,
+    /// Those of all owners, since each has its own source roots.
+    unread_files: BTreeSet<PathBuf>,
 }
 
 impl UsageDiagnostics {
-    fn insert(&mut self, mut diagnostic: Diagnostic<FileId>, owner: &str) {
-        let notes = std::mem::take(&mut diagnostic.notes);
+    fn insert(
+        &mut self,
+        diagnostic: Diagnostic<FileId>,
+        owner: &str,
+        unread_files: BTreeSet<PathBuf>,
+    ) {
         let Some(label) = diagnostic.labels.first() else {
             return;
         };
@@ -1201,10 +1206,10 @@ impl UsageDiagnostics {
             .or_insert_with(|| OwnedUsageDiagnostic {
                 diagnostic,
                 owners: BTreeSet::new(),
-                notes: BTreeSet::new(),
+                unread_files: BTreeSet::new(),
             });
         finding.owners.insert(owner.to_owned());
-        finding.notes.extend(notes);
+        finding.unread_files.extend(unread_files);
     }
 
     fn finish(self) -> Vec<Diagnostic<FileId>> {
@@ -1212,7 +1217,8 @@ impl UsageDiagnostics {
         self.findings
             .into_values()
             .map(|mut finding| {
-                finding.diagnostic.notes.extend(finding.notes);
+                let unread_files = crate::dead_keys::unread_files_note(&finding.unread_files);
+                finding.diagnostic.notes.extend(unread_files);
                 finding.diagnostic.notes.push(format!(
                     "configs: {}",
                     finding.owners.into_iter().collect::<Vec<_>>().join(", ")
