@@ -37,7 +37,7 @@ files. Update the pin and the generated files together:
 
 ```toml {title="mise.toml"}
 [tools]
-"github:LuupSystems/globetrotter" = "0.1.0"
+"github:LuupSystems/globetrotter" = "0.2.0"
 ```
 
 If the project has a `mise.lock`, run `mise lock --platform linux-x64` and commit that file too, since

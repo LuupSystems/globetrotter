@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.0
+
 - **Breaking: in Typst documents, a comment ends where it does in Handlebars, and whitespace control in it is an error.** `{{!--}}` and `{{!-- note --~}}` used to drop the text up to the next comment.
 - **Breaking: in Typst documents, braces that do not match are an error**, as in Handlebars. `{{name}}}` printed the extra brace.
 - **Breaking: in Typst documents, a string or bracketed segment that ends in a backslash is an error**, since the backslash escapes the closing quote or bracket.
